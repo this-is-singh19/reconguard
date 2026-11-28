@@ -1,0 +1,112 @@
+# Infra (Postgres, Redis, Kafka, Zipkin, Ollama) is NOT deployed by this chart; point at it here.
+imagePullSecrets: []
+springProfile: prod
+
+endpoints:
+  kafkaBootstrap: kafka:9092
+  redisHost: redis
+  redisPort: "6379"
+  zipkin: http://zipkin:9411/api/v2/spans
+  ollama: http://ollama:11434
+  dbUrl: jdbc:postgresql://postgres:5432/reconguard_db
+
+# Secrets are referenced, never stored here. Create them out of band (sealed-secrets/ESO/etc).
+# Set secrets.create=true ONLY for dev: renders one Secret from secrets.devValues.
+secrets:
+  create: false
+  db:
+    existingSecret: reconguard-db        # keys: username, password
+  redis:
+    existingSecret: reconguard-redis     # key: password (only used if redisPasswordEnabled)
+  redisPasswordEnabled: false
+  webhook:
+    existingSecret: reconguard-webhook   # key: default  (-> RECONGUARD_WEBHOOK_SECRETS_DEFAULT)
+  devValues:
+    dbUsername: ""
+    dbPassword: ""
+    redisPassword: ""
+    webhookDefault: ""
+
+securityContext:
+  runAsNonRoot: true
+  runAsUser: 10001
+  readOnlyRootFilesystem: false
+  allowPrivilegeEscalation: false
+  capabilities:
+    drop: ["ALL"]
+
+# All three apps enable management.endpoint.health.probes in application.yml.
+probes:
+  liveness:
+    path: /actuator/health/liveness
+    initialDelaySeconds: 40
+    periodSeconds: 10
+    failureThreshold: 6
+  readiness:
+    path: /actuator/health/readiness
+    initialDelaySeconds: 20
+    periodSeconds: 10
+    failureThreshold: 6
+
+services:
+  ingestion:
+    enabled: true
+    appName: ingestion-service
+    image: {repository: reconguard/ingestion-service, tag: latest, pullPolicy: IfNotPresent}
+    port: 8081
+    replicas: 2
+    needsDb: false
+    needsRedis: true
+    needsWebhookSecret: true
+    needsOllama: false
+    env: {}
+    resources:
+      requests: {cpu: 250m, memory: 512Mi}
+      limits: {cpu: "1", memory: 1Gi}
+  engine:
+    enabled: true
+    appName: reconciliation-engine
+    image: {repository: reconguard/reconciliation-engine, tag: latest, pullPolicy: IfNotPresent}
+    port: 8080
+    replicas: 2   # ignored when autoscaling.enabled
+    needsDb: true
+    needsRedis: true
+    needsWebhookSecret: false
+    needsOllama: false
+    env: {}
+    resources:
+      requests: {cpu: 500m, memory: 768Mi}
+      limits: {cpu: "2", memory: 1536Mi}
+  aiworker:
+    enabled: true
+    appName: ai-diagnostic-worker
+    image: {repository: reconguard/ai-diagnostic-worker, tag: latest, pullPolicy: IfNotPresent}
+    port: 8082
+    replicas: 1
+    needsDb: true
+    needsRedis: false
+    needsWebhookSecret: false
+    needsOllama: true
+    env: {}
+    resources:
+      requests: {cpu: 500m, memory: 1Gi}
+      limits: {cpu: "2", memory: 2Gi}
+
+# Engine HPA (autoscaling/v2) on Kafka consumer lag.
+# REQUIRES: kafka-exporter + prometheus-adapter (or KEDA) exposing the external metric below.
+# `metricName` MUST equal the name of the prometheus-adapter external rule, e.g.
+#   seriesQuery: kafka_consumergroup_lag{consumergroup="reconguard-reconciliation-group",topic="reconguard.transactions.raw"}
+#   name.as: kafka_consumergroup_lag ; metricsQuery: sum(<<.Series>>{<<.LabelMatchers>>})
+# Raw topic has 12 partitions (reconguard.kafka.raw-partitions): replicas above 12 sit idle.
+autoscaling:
+  enabled: true
+  minReplicas: 2
+  maxReplicas: 12  # capped at raw topic partitions (12); pods above that would sit idle
+  metricName: kafka_consumergroup_lag
+  consumerGroup: reconguard-reconciliation-group
+  topic: reconguard.transactions.raw
+  targetAverageLagPerPod: "500"
+
+pdb:
+  enabled: true
+  minAvailable: 1

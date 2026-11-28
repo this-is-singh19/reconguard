@@ -3,9 +3,9 @@ services:
     image: 'pgvector/pgvector:pg16'
     container_name: reconguard-postgres
     environment:
-      - 'POSTGRES_DB=reconguard_db'
-      - 'POSTGRES_USER=reconguard_admin'
-      - 'POSTGRES_PASSWORD=reconguard_secure_pass'
+      - 'POSTGRES_DB=${POSTGRES_DB:-reconguard_db}'
+      - 'POSTGRES_USER=${POSTGRES_USER:-reconguard_admin}'
+      - 'POSTGRES_PASSWORD=${POSTGRES_PASSWORD:-reconguard_secure_pass}'
     ports:
       - '5432:5432'
     volumes:
@@ -53,7 +53,7 @@ services:
       CLUSTER_ID: 'MkU3OEVBNTcwNTJENDM2Qk'
 
   ollama:
-    image: 'ollama/ollama:latest'
+    image: 'ollama/ollama:0.5.7'
     container_name: reconguard-ollama
     ports:
       - '11434:11434'
@@ -61,7 +61,7 @@ services:
       - ollama_models:/root/.ollama
 
   zipkin:
-    image: 'openzipkin/zipkin:latest'
+    image: 'openzipkin/zipkin:3.4'
     container_name: reconguard-zipkin
     ports:
       - '9411:9411'

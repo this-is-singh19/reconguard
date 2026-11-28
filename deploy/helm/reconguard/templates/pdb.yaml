@@ -1,0 +1,14 @@
+{{- if and .Values.pdb.enabled .Values.services.engine.enabled }}
+{{- $ctx := dict "root" . "key" "engine" "svc" .Values.services.engine }}
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: {{ include "reconguard.fullname" $ctx }}
+  labels:
+    {{- include "reconguard.labels" $ctx | nindent 4 }}
+spec:
+  minAvailable: {{ .Values.pdb.minAvailable }}
+  selector:
+    matchLabels:
+      {{- include "reconguard.selector" $ctx | nindent 6 }}
+{{- end }}

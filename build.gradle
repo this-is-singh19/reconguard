@@ -3,6 +3,8 @@ plugins {
 	// without applying them to the root project itself.
 	id 'org.springframework.boot' version '3.5.13' apply false
 	id 'io.spring.dependency-management' version '1.1.7' apply false
+	// D10: CVE scan. Not hooked into `build`/`check`; run `./gradlew dependencyCheckAnalyze` (see block at end).
+	id 'org.owasp.dependencycheck' version '12.1.3' apply false
 	id 'java'
 }
 
@@ -63,4 +65,24 @@ configure(subprojects.findAll { coverageGate.containsKey(it.name) }) {
 	}
 
 	tasks.named('check') { dependsOn 'jacocoTestCoverageVerification' }
+}
+
+// D10: OWASP Dependency-Check. Opt-in (slow, downloads the NVD database; NOT part of `build`/`check`).
+// Run:  NVD_API_KEY=<key> ./gradlew dependencyCheckAnalyze      (all modules; key is free from nvd.nist.gov, strongly
+//       recommended, otherwise the first NVD sync is very slow/rate limited). One module: :ai-diagnostic-worker:dependencyCheckAnalyze
+// Reports: <module>/build/reports/dependency-check-report.{html,json}. Fails on CVSS >= 9.0 (CRITICAL only).
+// Suppress false positives in config/dependency-check-suppressions.xml.
+subprojects {
+	apply plugin: 'org.owasp.dependencycheck'
+
+	dependencyCheck {
+		failBuildOnCVSS = 9.0f
+		formats = ['HTML', 'JSON']
+		nvd.apiKey = System.getenv('NVD_API_KEY') ?: ''
+		analyzers.assemblyEnabled = false
+		analyzers.nodeAuditEnabled = false
+		analyzers.nodeEnabled = false
+		def suppress = rootProject.file('config/dependency-check-suppressions.xml')
+		if (suppress.exists()) suppressionFile = suppress.absolutePath
+	}
 }

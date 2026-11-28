@@ -1,0 +1,128 @@
+# Full stack: infra (compose.yaml) + the 3 apps + init jobs + kafka-ui.
+#   RECONGUARD_WEBHOOK_SECRET_DEFAULT=... docker compose -f compose.yaml -f compose.full.yaml up -d --build
+
+x-app-env: &app-env
+  SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/reconguard_db
+  SPRING_DATA_REDIS_HOST: redis
+  SPRING_KAFKA_BOOTSTRAP_SERVERS: kafka:29092
+  ZIPKIN_ENDPOINT: http://zipkin:9411/api/v2/spans
+
+x-app-depends: &app-depends
+  postgres:
+    condition: service_healthy
+  redis:
+    condition: service_healthy
+  kafka:
+    condition: service_healthy
+  kafka-init:
+    condition: service_completed_successfully
+
+services:
+  kafka:
+    healthcheck:
+      test: ["CMD-SHELL", "kafka-broker-api-versions --bootstrap-server kafka:29092 >/dev/null 2>&1"]
+      interval: 10s
+      timeout: 10s
+      retries: 12
+      start_period: 20s
+
+  kafka-init:
+    image: 'confluentinc/cp-kafka:7.6.0'
+    container_name: reconguard-kafka-init
+    restart: "no"
+    depends_on:
+      kafka:
+        condition: service_healthy
+    entrypoint: ["/bin/bash", "-c"]
+    command:
+      - |
+        set -e
+        B=kafka:29092
+        kafka-topics --bootstrap-server $$B --create --if-not-exists --topic reconguard.transactions.raw --partitions 12 --replication-factor 1
+        kafka-topics --bootstrap-server $$B --create --if-not-exists --topic reconguard.transactions.raw.DLQ --partitions 6 --replication-factor 1
+        kafka-topics --bootstrap-server $$B --create --if-not-exists --topic reconguard.transactions.failures --partitions 6 --replication-factor 1
+        kafka-topics --bootstrap-server $$B --create --if-not-exists --topic reconguard.transactions.failures.DLQ --partitions 6 --replication-factor 1
+
+  ollama-init:
+    image: 'ollama/ollama:0.5.7'
+    container_name: reconguard-ollama-init
+    restart: "no"
+    environment:
+      OLLAMA_HOST: http://ollama:11434
+    depends_on:
+      - ollama
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - |
+        for i in $$(seq 1 30); do ollama list >/dev/null 2>&1 && break; sleep 2; done
+        ollama pull nomic-embed-text
+
+  ingestion-service:
+    build:
+      context: .
+      dockerfile: ingestion-service/Dockerfile
+    container_name: reconguard-ingestion
+    ports:
+      - '8081:8081'
+    environment:
+      <<: *app-env
+      RECONGUARD_WEBHOOK_SECRETS_DEFAULT: ${RECONGUARD_WEBHOOK_SECRET_DEFAULT:?set RECONGUARD_WEBHOOK_SECRET_DEFAULT}
+    depends_on: *app-depends
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://localhost:8081/actuator/health || wget -qO- http://localhost:8081/actuator/health"]
+      interval: 15s
+      timeout: 5s
+      retries: 10
+      start_period: 40s
+
+  reconciliation-engine:
+    build:
+      context: .
+      dockerfile: reconciliation-engine/Dockerfile
+    container_name: reconguard-engine
+    ports:
+      - '8080:8080'
+    environment:
+      <<: *app-env
+    depends_on: *app-depends
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://localhost:8080/actuator/health || wget -qO- http://localhost:8080/actuator/health"]
+      interval: 15s
+      timeout: 5s
+      retries: 10
+      start_period: 60s
+
+  ai-diagnostic-worker:
+    build:
+      context: .
+      dockerfile: ai-diagnostic-worker/Dockerfile
+    container_name: reconguard-ai-worker
+    ports:
+      - '8082:8082'
+    environment:
+      <<: *app-env
+      SPRING_AI_OLLAMA_BASE_URL: http://ollama:11434
+    depends_on:
+      <<: *app-depends
+      ollama-init:
+        condition: service_started
+      reconciliation-engine:
+        condition: service_healthy   # engine owns Flyway migrations; worker uses ddl-auto=validate
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://localhost:8082/actuator/health || wget -qO- http://localhost:8082/actuator/health"]
+      interval: 15s
+      timeout: 5s
+      retries: 10
+      start_period: 60s
+
+  kafka-ui:
+    image: 'provectuslabs/kafka-ui:v0.7.2'
+    container_name: reconguard-kafka-ui
+    ports:
+      - '8088:8080'
+    environment:
+      KAFKA_CLUSTERS_0_NAME: reconguard
+      KAFKA_CLUSTERS_0_BOOTSTRAPSERVERS: kafka:29092
+    depends_on:
+      kafka:
+        condition: service_healthy
