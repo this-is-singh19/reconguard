@@ -13,6 +13,7 @@ public final class TransactionMdc implements AutoCloseable {
     public static final String TRANSACTION_ID = "transactionId";
     public static final String CORRELATION_ID = "correlationId";
     public static final String TRACEPARENT = "traceparent";
+    public static final String TRACE_ID = "traceId";
 
     /** Kafka record header names (PC.8). Values are UTF-8 strings; tenant and correlation are always set on outbound records. */
     public static final String TENANT_HEADER = "X-Tenant-Id";
@@ -34,7 +35,9 @@ public final class TransactionMdc implements AutoCloseable {
                                       byte[] correlationHeader, byte[] traceparentHeader) {
         TransactionMdc mdc = open(tenantId, orderId, transactionId);
         put(CORRELATION_ID, headerValue(correlationHeader));
-        put(TRACEPARENT, headerValue(traceparentHeader));
+        String traceparent = headerValue(traceparentHeader);
+        put(TRACEPARENT, traceparent);
+        put(TRACE_ID, traceIdOf(traceparent));
         return mdc;
     }
 
@@ -45,6 +48,15 @@ public final class TransactionMdc implements AutoCloseable {
         }
         String s = new String(bytes, java.nio.charset.StandardCharsets.UTF_8);
         return s.isBlank() ? null : s;
+    }
+
+    /** W3C traceparent "00-{32 hex traceId}-{spanId}-{flags}" to traceId; null when absent/malformed. */
+    static String traceIdOf(String traceparent) {
+        if (traceparent == null) {
+            return null;
+        }
+        String[] parts = traceparent.split("-");
+        return parts.length >= 3 && parts[1].length() == 32 ? parts[1] : null;
     }
 
     private static void put(String key, String value) {
@@ -62,5 +74,6 @@ public final class TransactionMdc implements AutoCloseable {
         MDC.remove(TRANSACTION_ID);
         MDC.remove(CORRELATION_ID);
         MDC.remove(TRACEPARENT);
+        MDC.remove(TRACE_ID);
     }
 }

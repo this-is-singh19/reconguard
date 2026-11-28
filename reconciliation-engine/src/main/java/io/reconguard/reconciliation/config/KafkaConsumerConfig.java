@@ -72,6 +72,8 @@ public class KafkaConsumerConfig {
 
         // Offsets are committed per record, only after the listener returns without throwing
         factory.getContainerProperties().setAckMode(ContainerProperties.AckMode.RECORD);
+        // C2: custom factory does not inherit spring.kafka.listener.observation-enabled
+        factory.getContainerProperties().setObservationEnabled(true);
 
         // 0F.10: listener threads are virtual (the guide's design). The custom factory does not inherit Boot's
         // spring.threads.virtual.enabled wiring, so set the executor explicitly.

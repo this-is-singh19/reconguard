@@ -44,6 +44,10 @@ spring:
 
   # Kafka. Consumer deserializers and trusted packages are set in KafkaConsumerConfig (Java owns them).
   kafka:
+    template:
+      observation-enabled: true
+    listener:
+      observation-enabled: true
     bootstrap-servers: localhost:9092
     consumer:
       # Engine consumer group. Read by the transactionEvent listener factory and the raw-topic listener.
@@ -61,13 +65,27 @@ spring:
 # Actuator (the actuator starter arrives transitively via :ai-diagnostic-worker).
 # Health details are shown so a DOWN status names the failing component (0F.30).
 management:
+  # C2: trace every request/Kafka hop; export to Zipkin (compose.yaml, 9411)
+  tracing:
+    sampling:
+      probability: 1.0
+  zipkin:
+    tracing:
+      endpoint: ${ZIPKIN_ENDPOINT:http://localhost:9411/api/v2/spans}
   endpoints:
     web:
       exposure:
-        include: health,info
+        include: health,info,prometheus,metrics
   endpoint:
     health:
       show-details: always
+      probes:
+        enabled: true
+      group:
+        liveness:
+          include: livenessState
+        readiness:
+          include: readinessState,db,redis
   metrics:
     tags:
       application: ${spring.application.name}

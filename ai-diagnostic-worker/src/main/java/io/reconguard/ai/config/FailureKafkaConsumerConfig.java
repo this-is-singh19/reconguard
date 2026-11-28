@@ -70,6 +70,8 @@ public class FailureKafkaConsumerConfig {
                 new ConcurrentKafkaListenerContainerFactory<>();
         factory.setConsumerFactory(failureConsumerFactory);
         factory.getContainerProperties().setAckMode(ContainerProperties.AckMode.RECORD);
+        // C2: custom factory does not inherit spring.kafka.listener.observation-enabled
+        factory.getContainerProperties().setObservationEnabled(true);
         // 0F.10: virtual listener threads (custom factory does not inherit Boot's virtual-thread wiring)
         factory.getContainerProperties().setListenerTaskExecutor(
                 new org.springframework.core.task.VirtualThreadTaskExecutor("ai-consumer-"));

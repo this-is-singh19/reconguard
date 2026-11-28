@@ -1,14 +1,28 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <configuration>
-    <!-- Register custom PII Masking Converter -->
+    <!-- Register custom PII Masking Converters (pattern text / JSON-escaped) -->
     <conversionRule conversionWord="maskPii"
                     converterClass="io.reconguard.common.logging.MaskingConverter" />
+    <conversionRule conversionWord="maskJson"
+                    converterClass="io.reconguard.common.logging.JsonMaskingConverter" />
 
-    <appender name="CONSOLE" class="ch.qos.logback.core.ConsoleAppender">
-        <encoder>
-            <pattern>%d{yyyy-MM-dd HH:mm:ss.SSS} [%thread] %-5level %logger{36} [tenantId=%X{tenantId:-UNKNOWN}, correlationId=%X{correlationId:-NONE}] - %maskPii(%msg)%n</pattern>
-        </encoder>
-    </appender>
+    <!-- Local / default / test: human-readable pattern -->
+    <springProfile name="!prod &amp; !staging &amp; !docker &amp; !k8s">
+        <appender name="CONSOLE" class="ch.qos.logback.core.ConsoleAppender">
+            <encoder>
+                <pattern>%d{yyyy-MM-dd HH:mm:ss.SSS} [%thread] %-5level %logger{36} [tenantId=%X{tenantId:-UNKNOWN}, correlationId=%X{correlationId:-NONE}, traceId=%X{traceId:-NONE}] - %maskPii(%msg)%n</pattern>
+            </encoder>
+        </appender>
+    </springProfile>
+
+    <!-- Non-local (prod, staging, docker, k8s): one JSON object per line, PII-masked -->
+    <springProfile name="prod | staging | docker | k8s">
+        <appender name="CONSOLE" class="ch.qos.logback.core.ConsoleAppender">
+            <encoder>
+                <pattern>{"ts":"%d{yyyy-MM-dd'T'HH:mm:ss.SSSXXX}","level":"%level","thread":"%maskJson(%thread)","logger":"%logger","tenantId":"%X{tenantId:-}","correlationId":"%X{correlationId:-}","traceId":"%X{traceId:-}","orderId":"%X{orderId:-}","transactionId":"%X{transactionId:-}","message":"%maskJson(%msg)","exception":"%maskJson(%ex)"}%n</pattern>
+            </encoder>
+        </appender>
+    </springProfile>
 
     <root level="INFO">
         <appender-ref ref="CONSOLE" />

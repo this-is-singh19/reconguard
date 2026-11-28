@@ -1,0 +1,54 @@
+groups:
+  - name: reconguard
+    rules:
+      - alert: ServiceDown
+        expr: up{job=~"ingestion-service|reconciliation-engine|ai-diagnostic-worker"} == 0
+        for: 1m
+        labels: {severity: critical}
+        annotations:
+          summary: "{{ $labels.job }} is not scraped"
+
+      - alert: ConsumerLagHigh
+        expr: sum by (consumergroup, topic) (kafka_consumergroup_lag) > 1000
+        for: 5m
+        labels: {severity: warning}
+        annotations:
+          summary: "Consumer lag > 1000 for {{ $labels.consumergroup }} on {{ $labels.topic }}"
+
+      - alert: DlqRecordsPersisted
+        expr: increase(reconguard_recon_dlq_persisted_total[5m]) > 0
+        labels: {severity: critical}
+        annotations:
+          summary: "Records landed in the DLQ (tenant {{ $labels.tenant }})"
+
+      - alert: AiClassificationRateLow
+        expr: min by (tenant) (reconguard_ai_classification_rate) < 0.8
+        for: 10m
+        labels: {severity: warning}
+        annotations:
+          summary: "AI classification rate < 0.80 for tenant {{ $labels.tenant }}"
+
+      - alert: HttpErrorRateHigh
+        expr: |
+          sum by (application) (rate(http_server_requests_seconds_count{status=~"5.."}[5m]))
+            / sum by (application) (rate(http_server_requests_seconds_count[5m])) > 0.01
+        for: 5m
+        labels: {severity: warning}
+        annotations:
+          summary: "5xx error rate > 1% on {{ $labels.application }}"
+
+      - alert: AiFailureProcessingErrors
+        expr: |
+          sum(rate(reconguard_ai_failures_processed_total{status="error"}[5m]))
+            / sum(rate(reconguard_ai_failures_processed_total[5m])) > 0.01
+        for: 5m
+        labels: {severity: warning}
+        annotations:
+          summary: "AI worker failure-processing error rate > 1%"
+
+      - alert: MatchLatencyP99High
+        expr: max(reconguard_recon_match_latency_seconds{quantile="0.99"}) > 1
+        for: 5m
+        labels: {severity: warning}
+        annotations:
+          summary: "recon match latency P99 > 1s"

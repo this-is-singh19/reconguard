@@ -14,6 +14,10 @@ spring:
 
   # Kafka Broker & Serialization Rules
   kafka:
+    template:
+      observation-enabled: true
+    listener:
+      observation-enabled: true
     bootstrap-servers: localhost:9092
     producer:
       # Use Kafka's native String serializer for keys (Order ID)
@@ -51,6 +55,26 @@ logging:
 
 # PC.6: common tag on every meter (ADR 0013)
 management:
+  # C2: trace every request/Kafka hop; export to Zipkin (compose.yaml, 9411)
+  tracing:
+    sampling:
+      probability: 1.0
+  zipkin:
+    tracing:
+      endpoint: ${ZIPKIN_ENDPOINT:http://localhost:9411/api/v2/spans}
+  endpoints:
+    web:
+      exposure:
+        include: health,info,prometheus,metrics
+  endpoint:
+    health:
+      probes:
+        enabled: true
+      group:
+        liveness:
+          include: livenessState
+        readiness:
+          include: readinessState
   metrics:
     tags:
       application: ${spring.application.name}
