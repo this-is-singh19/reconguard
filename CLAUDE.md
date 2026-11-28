@@ -82,3 +82,7 @@ Test setups by module:
 ## Docs in the repo
 
 Use the file PROJECT_COMPLETION_TASKS.md file to list , track and update tasks for this project.
+
+## Git rules
+
+Never add Co-Authored-By trailers to git commits or PR descriptions.
