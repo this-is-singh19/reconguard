@@ -9,9 +9,9 @@ spring:
 
   # Database configuration for Spring Data JPA and Flyway
   datasource:
-    url: jdbc:postgresql://localhost:5432/reconguard_db
-    username: reconguard_admin
-    password: reconguard_secure_pass
+    url: ${DB_URL:jdbc:postgresql://localhost:5432/reconguard_db}
+    username: ${DB_USERNAME:reconguard_admin}
+    password: ${DB_PASSWORD:reconguard_secure_pass}  # local-dev default only; prod profile has none
     driver-class-name: org.postgresql.Driver
 
   jpa:

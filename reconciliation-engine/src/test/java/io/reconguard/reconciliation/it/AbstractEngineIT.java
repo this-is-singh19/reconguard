@@ -65,6 +65,7 @@ abstract class AbstractEngineIT {
         r.add("spring.data.redis.host", REDIS::getHost);
         r.add("spring.data.redis.port", () -> REDIS.getMappedPort(6379));
         r.add("spring.kafka.bootstrap-servers", KAFKA::getBootstrapServers);
+        r.add("reconguard.security.jwt.secret", () -> "it-only-jwt-secret-it-only-jwt-secret-0123");
         r.add("reconguard.kafka.raw-partitions", () -> "3");
         r.add("reconguard.kafka.failure-partitions", () -> "3");
         r.add("reconguard.kafka.dlq-partitions", () -> "3");
