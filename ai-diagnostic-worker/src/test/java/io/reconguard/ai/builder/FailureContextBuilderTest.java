@@ -43,4 +43,21 @@ class FailureContextBuilderTest {
                 .doesNotContain("Error Code:")
                 .doesNotContain("Region:");
     }
+
+    @Test
+    void doesNotEmitIdsOrExactAmountAndRedactsFreeText() {
+        TransactionFailureEvent event = new TransactionFailureEvent(
+                "tx-secret-1", "tenant-secret", "order-secret", new BigDecimal("1234.5600"), "EUR", "FAILED",
+                "no payment from john.doe@example.com card 4111 1111 1111 1111", Instant.now());
+
+        String context = builder.buildFailureContext(event);
+
+        assertThat(context)
+                .doesNotContain("tx-secret-1").doesNotContain("tenant-secret").doesNotContain("order-secret")
+                .doesNotContain("1234.56").doesNotContain("john.doe").doesNotContain("4111")
+                .contains("[EMAIL]").contains("[NUMBER]")
+                .contains("Amount Band: 1k-10k")
+                .contains("Currency: EUR").contains("Status: FAILED")
+                .contains("no payment from");
+    }
 }

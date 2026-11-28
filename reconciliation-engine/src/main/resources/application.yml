@@ -14,9 +14,9 @@ spring:
 
   # Database Engine Mapping (Matching our Docker Compose stack)
   datasource:
-    url: jdbc:postgresql://localhost:5432/reconguard_db
-    username: reconguard_admin
-    password: reconguard_secure_pass
+    url: ${DB_URL:jdbc:postgresql://localhost:5432/reconguard_db}
+    username: ${DB_USERNAME:reconguard_admin}
+    password: ${DB_PASSWORD:reconguard_secure_pass}  # local-dev default only; prod profile has none
     driver-class-name: org.postgresql.Driver
 
   # Flyway Configuration
@@ -123,3 +123,14 @@ reconguard:
 
   ai:
     provider: ollama
+
+  # D1: management API bearer-token (HS256) secret. No default: startup fails if unset or < 32 bytes.
+  security:
+    jwt:
+      secret: ${RECONGUARD_JWT_SECRET:}
+
+  # D2: Ollama endpoint used to embed new known issues (engine builds no Spring AI model)
+  management:
+    embedding:
+      base-url: ${OLLAMA_BASE_URL:http://localhost:11434}
+      model: nomic-embed-text

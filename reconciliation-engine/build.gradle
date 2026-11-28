@@ -23,6 +23,10 @@ dependencies {
     implementation 'io.micrometer:micrometer-registry-prometheus'
     implementation 'io.micrometer:micrometer-tracing-bridge-brave'
     implementation 'io.zipkin.reporter2:zipkin-reporter-brave'
+    // D1/D3: management API security (JWT resource server) and OpenAPI docs
+    implementation 'org.springframework.boot:spring-boot-starter-security'
+    implementation 'org.springframework.boot:spring-boot-starter-oauth2-resource-server'
+    implementation 'org.springdoc:springdoc-openapi-starter-webmvc-ui:2.8.9'
     // Database Driver & Schema Migrations
     implementation 'org.flywaydb:flyway-core'
     implementation 'org.flywaydb:flyway-database-postgresql'
@@ -36,6 +40,7 @@ dependencies {
     // Robust Test Stack
     testImplementation 'org.springframework.boot:spring-boot-starter-test'
     testImplementation 'org.springframework.kafka:spring-kafka-test'
+    testImplementation 'org.springframework.security:spring-security-test'
 
     // Real-infrastructure integration tests (B3): Postgres+pgvector, Redis, Kafka via Testcontainers. Needs Docker.
     testImplementation 'org.springframework.boot:spring-boot-testcontainers'

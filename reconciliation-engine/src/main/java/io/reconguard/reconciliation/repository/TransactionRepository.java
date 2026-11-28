@@ -4,6 +4,7 @@ import io.reconguard.reconciliation.domain.TransactionRecord;
 import jakarta.persistence.LockModeType;
 import jakarta.persistence.QueryHint;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
 import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.QueryHints;
 import org.springframework.data.jpa.repository.Modifying;
@@ -15,7 +16,13 @@ import java.time.Instant;
 import java.util.List;
 
 @Repository
-public interface TransactionRepository extends JpaRepository<TransactionRecord, String> {
+public interface TransactionRepository extends JpaRepository<TransactionRecord, String>, JpaSpecificationExecutor<TransactionRecord> {
+
+    /** D2: per-status counts for one tenant (management summary). Rows are [status, count]. */
+    @Query("SELECT t.status, COUNT(t) FROM TransactionRecord t WHERE t.tenantId = :tenantId GROUP BY t.status")
+    List<Object[]> countByStatusForTenant(@Param("tenantId") String tenantId);
+
+    java.util.Optional<TransactionRecord> findByIdAndTenantId(String id, String tenantId);
 
     /**
      * All UNRESOLVED legs of an order for a tenant. Returns a list because one order can have several

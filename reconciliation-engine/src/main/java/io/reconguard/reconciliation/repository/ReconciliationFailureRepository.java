@@ -8,5 +8,7 @@ import java.util.UUID;
 
 @Repository
 public interface ReconciliationFailureRepository extends JpaRepository<ReconciliationFailure, UUID> {
+    java.util.Optional<ReconciliationFailure> findByTenantIdAndTransactionId(String tenantId, String transactionId);
+
     boolean existsByTenantIdAndTransactionId(String tenantId, String transactionId);
 }
