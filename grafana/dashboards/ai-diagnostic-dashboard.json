@@ -19,7 +19,7 @@
       "gridPos": { "h": 8, "w": 12, "x": 0, "y": 0 },
       "targets": [
         {
-          "datasource": { "type": "prometheus", "uid": "${DS_PROMETHEUS}" },
+          "datasource": { "type": "prometheus", "uid": "prometheus" },
           "expr": "sum(rate(reconguard_ai_failures_processed_total[5m])) by (tenant, status)",
           "legendFormat": "Tenant: {{tenant}} ({{status}})"
         }
@@ -38,7 +38,7 @@
       "gridPos": { "h": 8, "w": 12, "x": 12, "y": 0 },
       "targets": [
         {
-          "datasource": { "type": "prometheus", "uid": "${DS_PROMETHEUS}" },
+          "datasource": { "type": "prometheus", "uid": "prometheus" },
           "expr": "sum(increase(reconguard_ai_suggestions_outcome_total[1h])) by (outcome_status)",
           "legendFormat": "{{outcome_status}}"
         }
@@ -55,17 +55,17 @@
       "gridPos": { "h": 8, "w": 12, "x": 0, "y": 8 },
       "targets": [
         {
-          "datasource": { "type": "prometheus", "uid": "${DS_PROMETHEUS}" },
+          "datasource": { "type": "prometheus", "uid": "prometheus" },
           "expr": "histogram_quantile(0.50, sum(rate(reconguard_ai_vector_search_latency_seconds_bucket[5m])) by (le)) * 1000",
           "legendFormat": "p50 (ms)"
         },
         {
-          "datasource": { "type": "prometheus", "uid": "${DS_PROMETHEUS}" },
+          "datasource": { "type": "prometheus", "uid": "prometheus" },
           "expr": "histogram_quantile(0.95, sum(rate(reconguard_ai_vector_search_latency_seconds_bucket[5m])) by (le)) * 1000",
           "legendFormat": "p95 (ms)"
         },
         {
-          "datasource": { "type": "prometheus", "uid": "${DS_PROMETHEUS}" },
+          "datasource": { "type": "prometheus", "uid": "prometheus" },
           "expr": "histogram_quantile(0.99, sum(rate(reconguard_ai_vector_search_latency_seconds_bucket[5m])) by (le)) * 1000",
           "legendFormat": "p99 (ms)"
         }
@@ -84,12 +84,12 @@
       "gridPos": { "h": 8, "w": 12, "x": 12, "y": 8 },
       "targets": [
         {
-          "datasource": { "type": "prometheus", "uid": "${DS_PROMETHEUS}" },
+          "datasource": { "type": "prometheus", "uid": "prometheus" },
           "expr": "histogram_quantile(0.95, sum(rate(reconguard_ai_embedding_generation_latency_seconds_bucket[5m])) by (le, model)) * 1000",
           "legendFormat": "p95 {{model}} (ms)"
         },
         {
-          "datasource": { "type": "prometheus", "uid": "${DS_PROMETHEUS}" },
+          "datasource": { "type": "prometheus", "uid": "prometheus" },
           "expr": "histogram_quantile(0.99, sum(rate(reconguard_ai_embedding_generation_latency_seconds_bucket[5m])) by (le, model)) * 1000",
           "legendFormat": "p99 {{model}} (ms)"
         }

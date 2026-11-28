@@ -43,6 +43,13 @@ server:
   port: 8082 # Ensure distinct port if running multiple services locally
 
 management:
+  # C2: trace every request/Kafka hop; export to Zipkin (compose.yaml, 9411)
+  tracing:
+    sampling:
+      probability: 1.0
+  zipkin:
+    tracing:
+      endpoint: ${ZIPKIN_ENDPOINT:http://localhost:9411/api/v2/spans}
   endpoints:
     web:
       exposure:
@@ -54,6 +61,13 @@ management:
       access: unrestricted
     health:
       show-details: always
+      probes:
+        enabled: true
+      group:
+        liveness:
+          include: livenessState
+        readiness:
+          include: readinessState,db,aiWorker
   prometheus:
     metrics:
       export:

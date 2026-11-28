@@ -72,6 +72,8 @@ public class WebhookController {
             return duplicateResponse(redisKey, idempotencyKey);
         }
 
+        meterRegistry.counter("reconguard.ingest.idempotency.new",
+                "tenant", tenantId != null ? tenantId : "unknown").increment();
         log.info("Received fresh transaction ingestion request: ID={}, IdempotencyKey={}",
                 event.transactionId(), idempotencyKey);
 

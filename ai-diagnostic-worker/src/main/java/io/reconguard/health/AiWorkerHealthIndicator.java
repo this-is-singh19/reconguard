@@ -12,13 +12,16 @@ public class AiWorkerHealthIndicator implements HealthIndicator {
 
     private final EmbeddingModel embeddingModel;
     private final long ttlNanos;
+    private final String modelName;
 
     private Health cached;
     private long cachedAtNanos;
 
     public AiWorkerHealthIndicator(EmbeddingModel embeddingModel,
-                                   @Value("${reconguard.ai.health.cache-ttl:30s}") Duration cacheTtl) {
+                                   @Value("${reconguard.ai.health.cache-ttl:30s}") Duration cacheTtl,
+                                   @Value("${spring.ai.ollama.embedding.options.model:nomic-embed-text}") String modelName) {
         this.embeddingModel = embeddingModel;
+        this.modelName = modelName;
         this.ttlNanos = cacheTtl.toNanos();
     }
 
@@ -39,7 +42,7 @@ public class AiWorkerHealthIndicator implements HealthIndicator {
             float[] result = embeddingModel.embed("health check");
             if (result != null && result.length > 0) {
                 return Health.up()
-                        .withDetail("ollamaModel", "nomic-embed-text")
+                        .withDetail("ollamaModel", modelName)
                         .withDetail("vectorDimensions", result.length)
                         .build();
             }
