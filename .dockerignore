@@ -1,0 +1,27 @@
+# Build outputs and caches (any module)
+**/build/
+**/.gradle/
+.gradle/
+
+# IDE / VCS / logs
+.idea/
+**/.idea/
+.git/
+*.log
+**/*.log
+
+# Not needed by any service image
+docs/
+e2e-tests/
+grafana/
+monitoring/
+config/
+
+# Secrets
+.env
+.env.*
+!.env.example
+
+# Docker files themselves
+**/Dockerfile
+.dockerignore

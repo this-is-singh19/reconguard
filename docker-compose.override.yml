@@ -1,0 +1,29 @@
+# LOCAL-DEV ONLY. Auto-merged by plain `docker compose up`.
+# Binds every infra host port to loopback so nothing is exposed on the LAN.
+# CI/prod must NOT use this file: run with explicit `-f compose.yaml` (skips it).
+# `!override` replaces the base ports list (needs Compose v2.24+).
+services:
+  postgres:
+    ports: !override
+      - '127.0.0.1:5432:5432'
+  redis:
+    ports: !override
+      - '127.0.0.1:6379:6379'
+  kafka:
+    ports: !override
+      - '127.0.0.1:9092:9092'
+  ollama:
+    ports: !override
+      - '127.0.0.1:11434:11434'
+  zipkin:
+    ports: !override
+      - '127.0.0.1:9411:9411'
+  kafka-exporter:
+    ports: !override
+      - '127.0.0.1:9308:9308'
+  prometheus:
+    ports: !override
+      - '127.0.0.1:9090:9090'
+  grafana:
+    ports: !override
+      - '127.0.0.1:3000:3000'

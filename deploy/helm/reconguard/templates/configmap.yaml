@@ -1,0 +1,29 @@
+{{- range $key, $svc := .Values.services }}
+{{- if $svc.enabled }}
+{{- $ctx := dict "root" $ "key" $key "svc" $svc }}
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "reconguard.fullname" $ctx }}
+  labels:
+    {{- include "reconguard.labels" $ctx | nindent 4 }}
+data:
+  SPRING_PROFILES_ACTIVE: {{ $.Values.springProfile | quote }}
+  SPRING_KAFKA_BOOTSTRAP_SERVERS: {{ $.Values.endpoints.kafkaBootstrap | quote }}
+  ZIPKIN_ENDPOINT: {{ $.Values.endpoints.zipkin | quote }}
+  {{- if $svc.needsRedis }}
+  SPRING_DATA_REDIS_HOST: {{ $.Values.endpoints.redisHost | quote }}
+  SPRING_DATA_REDIS_PORT: {{ $.Values.endpoints.redisPort | quote }}
+  {{- end }}
+  {{- if $svc.needsDb }}
+  DB_URL: {{ $.Values.endpoints.dbUrl | quote }}
+  {{- end }}
+  {{- if $svc.needsOllama }}
+  SPRING_AI_OLLAMA_BASE_URL: {{ $.Values.endpoints.ollama | quote }}
+  {{- end }}
+  {{- range $k, $v := $svc.env }}
+  {{ $k }}: {{ $v | quote }}
+  {{- end }}
+{{- end }}
+{{- end }}
