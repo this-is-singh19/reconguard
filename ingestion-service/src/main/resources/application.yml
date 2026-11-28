@@ -36,6 +36,10 @@ spring:
 #   reconguard.webhook.secrets.<tenantId>: <secret>
 # Startup fails if none is set or any is blank.
 reconguard:
+  topics:
+    raw-transactions: reconguard.transactions.raw
+  kafka:
+    raw-partitions: 12
   webhook:
     secrets: {}
 
@@ -44,3 +48,9 @@ logging:
   level:
     root: INFO
     io.reconguard: DEBUG
+
+# PC.6: common tag on every meter (ADR 0013)
+management:
+  metrics:
+    tags:
+      application: ${spring.application.name}

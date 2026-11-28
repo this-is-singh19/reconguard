@@ -38,7 +38,8 @@ class MatchingRulesBoundaryTest {
         MatchingToleranceConfig cfg = mock(MatchingToleranceConfig.class);
         when(cfg.maxAmountDifference()).thenReturn(new BigDecimal("0.02"));
         when(cfg.maxTimeWindow()).thenReturn(Duration.ofSeconds(120));
-        service = new MatchingEngineService(repo, buffer, cfg, new SimpleMeterRegistry());
+        service = new MatchingEngineService(repo, buffer, cfg, new SimpleMeterRegistry(),
+                new io.reconguard.reconciliation.metrics.ReconMetrics(new SimpleMeterRegistry()));
     }
 
     private static TransactionEvent ev(String id, TransactionEventType type, String amt, String ccy, Instant ts) {

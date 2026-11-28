@@ -56,7 +56,8 @@ class MatchingEngineServiceTest {
         lenient().when(toleranceConfig.maxTimeWindow()).thenReturn(Duration.ofSeconds(120));
 
         matchingEngineService = new MatchingEngineService(
-                transactionRepository, windowBufferService, toleranceConfig, new SimpleMeterRegistry());
+                transactionRepository, windowBufferService, toleranceConfig, new SimpleMeterRegistry(),
+                new io.reconguard.reconciliation.metrics.ReconMetrics(new SimpleMeterRegistry()));
     }
 
     @Test

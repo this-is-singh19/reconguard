@@ -5,6 +5,7 @@ import io.reconguard.common.model.TransactionEvent;
 import io.reconguard.common.multitenancy.TenantContext;
 import io.reconguard.reconciliation.config.KafkaConsumerConfig;
 import io.reconguard.reconciliation.domain.DeadLetterEvent;
+import io.reconguard.reconciliation.metrics.ReconMetrics;
 import io.reconguard.reconciliation.repository.DeadLetterEventRepository;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.kafka.annotation.KafkaListener;
@@ -20,8 +21,10 @@ import java.time.Instant;
 public class DeadLetterConsumer {
 
     private final DeadLetterEventRepository deadLetterEventRepository;
+    private final ReconMetrics metrics;
 
-    public DeadLetterConsumer(DeadLetterEventRepository deadLetterEventRepository) {
+    public DeadLetterConsumer(DeadLetterEventRepository deadLetterEventRepository, ReconMetrics metrics) {
+        this.metrics = metrics;
         this.deadLetterEventRepository = deadLetterEventRepository;
     }
 
@@ -74,6 +77,7 @@ public class DeadLetterConsumer {
                     .failureReason(exceptionMessage != null ? new String(exceptionMessage) : null)
                     .receivedAt(Instant.now())
                     .build());
+            metrics.dlqPersisted(event != null ? event.tenantId() : null);
 
         } finally {
             TenantContext.clear();

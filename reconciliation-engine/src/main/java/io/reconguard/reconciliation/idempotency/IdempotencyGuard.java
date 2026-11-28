@@ -1,5 +1,7 @@
 package io.reconguard.reconciliation.idempotency;
 
+import io.reconguard.reconciliation.metrics.ReconMetrics;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.stereotype.Component;
 import java.time.Duration;
@@ -10,6 +12,13 @@ public class IdempotencyGuard {
     private final StringRedisTemplate redisTemplate;
     private static final String KEY_PREFIX = "reconguard:cache:idempotency:";
     private static final long DEFAULT_TTL_HOURS = 24;
+
+    private ReconMetrics metrics;
+
+    @Autowired(required = false)
+    public void setMetrics(ReconMetrics metrics) {
+        this.metrics = metrics;
+    }
 
     public IdempotencyGuard(StringRedisTemplate redisTemplate) {
         this.redisTemplate = redisTemplate;
@@ -25,7 +34,11 @@ public class IdempotencyGuard {
         Boolean isUnique = redisTemplate.opsForValue()
                 .setIfAbsent(lockKey, "CLAIMED", Duration.ofHours(DEFAULT_TTL_HOURS));
 
-        return isUnique != null && isUnique;
+        boolean claimed = isUnique != null && isUnique;
+        if (!claimed && metrics != null) {
+            metrics.idempotencyDuplicate(tenantId);
+        }
+        return claimed;
     }
 
     /**

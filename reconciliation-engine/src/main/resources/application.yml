@@ -53,8 +53,10 @@ spring:
     producer:
       key-serializer: org.apache.kafka.common.serialization.StringSerializer
       value-serializer: org.springframework.kafka.support.serializer.JsonSerializer
+      acks: all
       properties:
         spring.json.add.type.headers: true
+        enable.idempotence: true
 
 # Actuator (the actuator starter arrives transitively via :ai-diagnostic-worker).
 # Health details are shown so a DOWN status names the failing component (0F.30).
@@ -66,6 +68,9 @@ management:
   endpoint:
     health:
       show-details: always
+  metrics:
+    tags:
+      application: ${spring.application.name}
 
 # Diagnostic Log Profiles
 logging:
@@ -79,9 +84,19 @@ reconguard:
     raw-transactions: reconguard.transactions.raw
     failed-transactions: reconguard.transactions.failures
 
-  # Consumer group for the DLQ listener (DeadLetterConsumer)
+  # Consumer group for the DLQ listener (DeadLetterConsumer) and topic partition counts (ADR 0010, PC.4)
   kafka:
     dlq-group-id: reconguard-dlq-group
+    raw-partitions: 12
+    failure-partitions: 6
+    dlq-partitions: 6
+
+  # PC.3: window lifecycle of unmatched legs (bound by WindowProperties)
+  window:
+    buffer-ttl: 35s
+    expiry: 5m
+  sweeper:
+    interval-ms: 60000
 
   # Bound by MatchingToleranceConfig (prefix reconguard.matching)
   matching:

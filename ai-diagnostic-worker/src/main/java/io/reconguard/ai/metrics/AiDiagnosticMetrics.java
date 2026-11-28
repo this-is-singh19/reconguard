@@ -20,7 +20,7 @@ public class AiDiagnosticMetrics {
     public static final String METRIC_SUGGESTION_OUTCOME = "reconguard.ai.suggestions.outcome.total";
     public static final String METRIC_VECTOR_SEARCH_LATENCY = "reconguard.ai.vector.search.latency";
     public static final String METRIC_EMBEDDING_LATENCY = "reconguard.ai.embedding.generation.latency";
-    public static final String METRIC_CLASSIFICATION_RATE = "recon.ai.classification_rate";
+    public static final String METRIC_CLASSIFICATION_RATE = "reconguard.ai.classification.rate";
 
     private final ConcurrentHashMap<String, AtomicLong> totalClassifications = new ConcurrentHashMap<>();
     private final ConcurrentHashMap<String, AtomicLong> successfulClassifications = new ConcurrentHashMap<>();

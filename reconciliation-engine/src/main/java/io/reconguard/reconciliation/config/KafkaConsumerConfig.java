@@ -1,5 +1,6 @@
 package io.reconguard.reconciliation.config;
 
+import io.reconguard.common.logging.TransactionMdc;
 import io.reconguard.common.model.TransactionEvent;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.kafka.common.TopicPartition;
@@ -72,6 +73,11 @@ public class KafkaConsumerConfig {
         // Offsets are committed per record, only after the listener returns without throwing
         factory.getContainerProperties().setAckMode(ContainerProperties.AckMode.RECORD);
 
+        // 0F.10: listener threads are virtual (the guide's design). The custom factory does not inherit Boot's
+        // spring.threads.virtual.enabled wiring, so set the executor explicitly.
+        factory.getContainerProperties().setListenerTaskExecutor(
+                new org.springframework.core.task.VirtualThreadTaskExecutor("recon-consumer-"));
+
         // Recoverer: publishes the exhausted record to '<source topic>.DLQ' on its own partition choice (-1)
         DeadLetterPublishingRecoverer recoverer = new DeadLetterPublishingRecoverer(
                 kafkaTemplate,
@@ -80,6 +86,18 @@ public class KafkaConsumerConfig {
                             record.key(), record.topic(), ex);
                     return new TopicPartition(record.topic() + DLQ_SUFFIX, -1);
                 });
+
+        // PC.8: the recoverer already copies the original headers (tenant, correlation, traceparent) onto the DLQ record;
+        // only add a correlation id when the source record had none.
+        recoverer.setHeadersFunction((record, ex) -> {
+            org.apache.kafka.common.header.internals.RecordHeaders extra =
+                    new org.apache.kafka.common.header.internals.RecordHeaders();
+            if (record.headers().lastHeader(TransactionMdc.CORRELATION_HEADER) == null) {
+                extra.add(TransactionMdc.CORRELATION_HEADER,
+                        java.util.UUID.randomUUID().toString().getBytes(java.nio.charset.StandardCharsets.UTF_8));
+            }
+            return extra;
+        });
 
         // Exponential back-off 1s, 2s, 4s (capped at 8s), then MAX_RETRIES retries before the recoverer runs
         ExponentialBackOff backOff = new ExponentialBackOff(1000L, 2.0);

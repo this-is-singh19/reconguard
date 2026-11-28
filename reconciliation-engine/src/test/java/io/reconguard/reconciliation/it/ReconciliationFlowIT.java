@@ -153,6 +153,46 @@ class ReconciliationFlowIT extends AbstractEngineIT {
     }
 
     @Test
+    @DisplayName("PC.2: a tenant never seen before is provisioned on its first event and its legs match")
+    void unprovisionedTenantIsProvisionedAndMatches() {
+        String tenant = uid("tenant-new"), order = uid("ord"), o = uid("tx-o"), p = uid("tx-p");
+        Instant now = Instant.now();
+        send(event(o, tenant, order, TransactionEventType.ORDER, "20.00", "USD", now));
+        awaitStatus(o, "UNRESOLVED");
+        send(event(p, tenant, order, TransactionEventType.PAYMENT, "20.00", "USD", now));
+
+        awaitStatus(o, "MATCHED");
+        awaitStatus(p, "MATCHED");
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM tenants WHERE tenant_id = ?", Integer.class, tenant))
+                .isEqualTo(1);
+    }
+
+    @Test
+    @DisplayName("PC.1: two sweepers racing on the same stale leg produce one failure row and one failure event")
+    void concurrentSweepersEmitOneFailureEvent() throws Exception {
+        String order = uid("ord"), tx = uid("tx-race");
+        send(event(tx, TENANT, order, TransactionEventType.ORDER, "12.00", "USD", Instant.now()));
+        awaitStatus(tx, "UNRESOLVED");
+        jdbc.update("UPDATE transactions SET created_at = ? WHERE transaction_id = ?",
+                java.sql.Timestamp.from(Instant.now().minus(Duration.ofMinutes(10))), tx);
+
+        ExecutorService pool = Executors.newFixedThreadPool(2);
+        try {
+            var a = CompletableFuture.runAsync(sweeper::sweepStaleUnresolvedTransactions, pool);
+            var b = CompletableFuture.runAsync(sweeper::sweepStaleUnresolvedTransactions, pool);
+            CompletableFuture.allOf(a, b).join();
+        } finally {
+            pool.shutdown();
+        }
+
+        assertThat(txStatus(tx)).isEqualTo("FAILED");
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM reconciliation_failures WHERE transaction_id = ?",
+                Integer.class, tx)).isEqualTo(1);
+        awaitRecord(FAILURES_TOPIC, r -> r.value() != null && r.value().contains(tx));
+        assertThat(countRecords(FAILURES_TOPIC, tx)).isEqualTo(1);
+    }
+
+    @Test
     @DisplayName("Concurrent ORDER/PAYMENT legs across many orders all match, none fail or double-match")
     void concurrentLegsAllMatch() {
         int orders = 25;

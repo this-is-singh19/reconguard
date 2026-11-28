@@ -7,12 +7,14 @@ plugins {
 dependencies {
     // Links your shared models from the common module
     implementation project(':common')
+    // A2.5 decision (PC.5): keep this dependency; engine scan excludes AI packages. Revisit only if shared classes are extracted.
     implementation project(':ai-diagnostic-worker')
 
     // Core Framework & Processing Engines
     implementation 'org.springframework.boot:spring-boot-starter-web'
     implementation 'org.springframework.boot:spring-boot-starter-validation'
     implementation 'org.springframework.kafka:spring-kafka'
+    implementation 'org.springframework.boot:spring-boot-starter-actuator'
 
     // Correct Data Persistence Stack (Spring Boot Starter managed)
     implementation 'org.springframework.boot:spring-boot-starter-data-jpa'

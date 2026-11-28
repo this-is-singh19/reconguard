@@ -1,18 +1,22 @@
 package io.reconguard.reconciliation.consumer;
 
 import io.reconguard.common.event.TransactionFailureEvent;
+import io.reconguard.common.logging.TransactionMdc;
 import io.reconguard.common.model.MonetaryAmount;
 import io.reconguard.common.model.TransactionEvent;
 import io.reconguard.common.model.TransactionEventType;
+import org.apache.kafka.clients.producer.ProducerRecord;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
+import org.slf4j.MDC;
 import org.springframework.kafka.core.KafkaTemplate;
 import org.springframework.kafka.support.SendResult;
 import org.springframework.kafka.support.serializer.JsonDeserializer;
 import org.springframework.kafka.support.serializer.JsonSerializer;
 
 import java.math.BigDecimal;
+import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.concurrent.CompletableFuture;
 
@@ -32,7 +36,7 @@ class FailurePublisherContractTest {
     @SuppressWarnings("unchecked")
     void publishesFailureContract() {
         KafkaTemplate<String, Object> template = mock(KafkaTemplate.class);
-        when(template.send(anyString(), anyString(), any()))
+        when(template.send(any(ProducerRecord.class)))
                 .thenReturn(CompletableFuture.<SendResult<String, Object>>completedFuture(null));
         FailurePublisher publisher = new FailurePublisher(template, "reconguard.transactions.failures");
 
@@ -40,16 +44,29 @@ class FailurePublisherContractTest {
         TransactionEvent event = new TransactionEvent("tx-1", "tenant-a", "order-7",
                 new MonetaryAmount(new BigDecimal("12.5000"), "USD"), TransactionEventType.PAYMENT, ts);
 
-        publisher.publishFailure("tenant-a", event, "Unmatched window expiration");
+        MDC.put(TransactionMdc.CORRELATION_ID, "corr-123");
+        MDC.put(TransactionMdc.TRACEPARENT, "00-0af7651916cd43dd8448eb211c80319c-b7ad6b7169203331-01");
+        try {
+            publisher.publishFailure("tenant-a", event, "Unmatched window expiration");
+        } finally {
+            MDC.clear();
+        }
 
-        ArgumentCaptor<Object> payload = ArgumentCaptor.forClass(Object.class);
-        verify(template).send(eq("reconguard.transactions.failures"), eq("tenant-a:order-7"), payload.capture());
-        assertThat(payload.getValue()).isInstanceOf(TransactionFailureEvent.class);
+        ArgumentCaptor<ProducerRecord<String, Object>> sent = ArgumentCaptor.forClass(ProducerRecord.class);
+        verify(template).send(sent.capture());
+        ProducerRecord<String, Object> rec = sent.getValue();
+        assertThat(rec.topic()).isEqualTo("reconguard.transactions.failures");
+        assertThat(rec.key()).isEqualTo("tenant-a:order-7");
+        // PC.8 headers
+        assertThat(header(rec, "X-Tenant-Id")).isEqualTo("tenant-a");
+        assertThat(header(rec, "X-Correlation-Id")).isEqualTo("corr-123");
+        assertThat(header(rec, "traceparent")).isEqualTo("00-0af7651916cd43dd8448eb211c80319c-b7ad6b7169203331-01");
+        assertThat(rec.value()).isInstanceOf(TransactionFailureEvent.class);
 
         // Wire round-trip using the AI worker's deserialization settings (type headers ignored, trusted package).
         byte[] bytes;
         try (JsonSerializer<Object> serializer = new JsonSerializer<>()) {
-            bytes = serializer.serialize("reconguard.transactions.failures", payload.getValue());
+            bytes = serializer.serialize("reconguard.transactions.failures", rec.value());
         }
         try (JsonDeserializer<TransactionFailureEvent> deserializer = new JsonDeserializer<>(TransactionFailureEvent.class)) {
             deserializer.addTrustedPackages("io.reconguard.common.event");
@@ -64,5 +81,30 @@ class FailurePublisherContractTest {
             assertThat(received.failureReason()).isEqualTo("Unmatched window expiration");
             assertThat(received.eventTimestamp()).isEqualTo(ts);
         }
+    }
+
+    @Test
+    @DisplayName("Generates a correlation id and omits traceparent when none is in scope (sweeper path)")
+    @SuppressWarnings("unchecked")
+    void generatesCorrelationWhenAbsent() {
+        KafkaTemplate<String, Object> template = mock(KafkaTemplate.class);
+        when(template.send(any(ProducerRecord.class)))
+                .thenReturn(CompletableFuture.<SendResult<String, Object>>completedFuture(null));
+        FailurePublisher publisher = new FailurePublisher(template, "reconguard.transactions.failures");
+        TransactionEvent event = new TransactionEvent("tx-2", "tenant-a", "order-8",
+                new MonetaryAmount(new BigDecimal("1.00"), "USD"), TransactionEventType.ORDER, Instant.now());
+
+        MDC.clear();
+        publisher.publishFailure("tenant-a", event, "x");
+
+        ArgumentCaptor<ProducerRecord<String, Object>> sent = ArgumentCaptor.forClass(ProducerRecord.class);
+        verify(template).send(sent.capture());
+        assertThat(header(sent.getValue(), "X-Correlation-Id")).isNotBlank();
+        assertThat(sent.getValue().headers().lastHeader("traceparent")).isNull();
+    }
+
+    private static String header(ProducerRecord<String, Object> rec, String name) {
+        var h = rec.headers().lastHeader(name);
+        return h == null ? null : new String(h.value(), StandardCharsets.UTF_8);
     }
 }

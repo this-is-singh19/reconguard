@@ -7,8 +7,10 @@ import io.reconguard.reconciliation.config.KafkaConsumerConfig;
 import io.reconguard.reconciliation.idempotency.IdempotencyGuard;
 import io.reconguard.reconciliation.repository.TransactionRepository;
 import io.reconguard.reconciliation.service.MatchingEngineService;
+import io.reconguard.reconciliation.tenant.TenantProvisioner;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.kafka.annotation.KafkaListener;
+import org.springframework.messaging.handler.annotation.Header;
 import org.springframework.messaging.handler.annotation.Payload;
 import org.springframework.stereotype.Component;
 
@@ -19,13 +21,16 @@ public class TransactionConsumer {
     private final MatchingEngineService matchingEngineService;
     private final IdempotencyGuard idempotencyGuard;
     private final TransactionRepository transactionRepository;
+    private final TenantProvisioner tenantProvisioner;
 
     public TransactionConsumer(MatchingEngineService matchingEngineService,
                                IdempotencyGuard idempotencyGuard,
-                               TransactionRepository transactionRepository) {
+                               TransactionRepository transactionRepository,
+                               TenantProvisioner tenantProvisioner) {
         this.matchingEngineService = matchingEngineService;
         this.idempotencyGuard = idempotencyGuard;
         this.transactionRepository = transactionRepository;
+        this.tenantProvisioner = tenantProvisioner;
     }
 
     @KafkaListener(
@@ -33,12 +38,19 @@ public class TransactionConsumer {
             groupId = "${spring.kafka.consumer.group-id}",
             containerFactory = KafkaConsumerConfig.TRANSACTION_EVENT_LISTENER_FACTORY
     )
-    public void consumeTransaction(@Payload TransactionEvent event) {
+    public void consumeTransaction(@Payload TransactionEvent event,
+                                   @Header(name = TransactionMdc.CORRELATION_HEADER, required = false) byte[] correlationHeader,
+                                   @Header(name = TransactionMdc.TRACEPARENT_HEADER, required = false) byte[] traceparentHeader) {
         // MDC ids are removed on scope exit, including when the listener throws.
         try (TransactionMdc ignored = TransactionMdc.open(
-                event.tenantId(), event.orderId(), event.transactionId())) {
+                event.tenantId(), event.orderId(), event.transactionId(), correlationHeader, traceparentHeader)) {
             process(event);
         }
+    }
+
+    /** Header-less entry point (direct calls, tests). */
+    public void consumeTransaction(TransactionEvent event) {
+        consumeTransaction(event, null, null);
     }
 
     private void process(TransactionEvent event) {
@@ -64,6 +76,8 @@ public class TransactionConsumer {
             TenantContext.setTenantId(event.tenantId());
             log.debug("TenantContext successfully bound to ID: {}", event.tenantId());
 
+            // PC.2: tenants FK must exist before the first leg of a new tenant is persisted
+            tenantProvisioner.ensureTenant(event.tenantId());
             matchingEngineService.reconcile(event);
             log.info("Successfully processed transaction record: {}", event.transactionId());
 

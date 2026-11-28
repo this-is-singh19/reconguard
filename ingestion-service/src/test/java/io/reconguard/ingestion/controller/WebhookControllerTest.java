@@ -32,8 +32,18 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
 @WebMvcTest(WebhookController.class)
+@org.springframework.context.annotation.Import(WebhookControllerTest.MetricsTestConfig.class)
 @ContextConfiguration(classes = {WebhookController.class, GlobalExceptionHandler.class})
 class WebhookControllerTest {
+
+    @org.springframework.boot.test.context.TestConfiguration
+    static class MetricsTestConfig {
+        @org.springframework.context.annotation.Bean
+        io.micrometer.core.instrument.MeterRegistry meterRegistry() {
+            return new io.micrometer.core.instrument.simple.SimpleMeterRegistry();
+        }
+    }
+
 
     private static final String REDIS_KEY = "recon:ingest:idempotency:tenant-test:key-abc-123";
 

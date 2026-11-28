@@ -29,7 +29,8 @@ class TransactionConsumerMdcTest {
     private final MatchingEngineService matching = mock(MatchingEngineService.class);
     private final IdempotencyGuard guard = mock(IdempotencyGuard.class);
     private final TransactionRepository repository = mock(TransactionRepository.class);
-    private final TransactionConsumer consumer = new TransactionConsumer(matching, guard, repository);
+    private final TransactionConsumer consumer = new TransactionConsumer(matching, guard, repository,
+            mock(io.reconguard.reconciliation.tenant.TenantProvisioner.class));
 
     @AfterEach
     void clearMdc() {

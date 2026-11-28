@@ -20,8 +20,8 @@
       "targets": [
         {
           "datasource": { "type": "prometheus", "uid": "${DS_PROMETHEUS}" },
-          "expr": "sum(rate(reconguard_ai_failures_processed_total[5m])) by (tenant_id, status)",
-          "legendFormat": "Tenant: {{tenant_id}} ({{status}})"
+          "expr": "sum(rate(reconguard_ai_failures_processed_total[5m])) by (tenant, status)",
+          "legendFormat": "Tenant: {{tenant}} ({{status}})"
         }
       ],
       "fieldConfig": {

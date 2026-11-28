@@ -1,11 +1,13 @@
 package io.reconguard.ingestion.producer;
 
+import io.reconguard.common.logging.TransactionMdc;
 import io.reconguard.common.model.TransactionEvent;
 import io.reconguard.ingestion.exception.EventPublishException;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.kafka.clients.producer.ProducerRecord;
 import org.apache.kafka.common.header.Header;
 import org.apache.kafka.common.header.internals.RecordHeader;
+import org.slf4j.MDC;
 import org.springframework.kafka.core.KafkaTemplate;
 import org.springframework.kafka.support.SendResult;
 import org.springframework.stereotype.Component;
@@ -13,6 +15,7 @@ import org.springframework.stereotype.Component;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.List;
+import java.util.UUID;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeoutException;
 
@@ -43,8 +46,14 @@ public class TransactionProducer {
      */
     public void sendTransactionEvent(TransactionEvent event) {
         String messageKey = event.tenantId() + ":" + event.orderId();
+        // MdcFilter put the request's X-Correlation-Id (or a generated UUID) in the MDC; generate if called outside a request.
+        String correlationId = MDC.get(TransactionMdc.CORRELATION_ID);
+        if (correlationId == null || correlationId.isBlank()) {
+            correlationId = UUID.randomUUID().toString();
+        }
         List<Header> headers = List.of(
-                new RecordHeader(TENANT_HEADER, event.tenantId().getBytes(StandardCharsets.UTF_8)));
+                new RecordHeader(TENANT_HEADER, event.tenantId().getBytes(StandardCharsets.UTF_8)),
+                new RecordHeader(TransactionMdc.CORRELATION_HEADER, correlationId.getBytes(StandardCharsets.UTF_8)));
 
         try {
             SendResult<String, TransactionEvent> result = kafkaTemplate

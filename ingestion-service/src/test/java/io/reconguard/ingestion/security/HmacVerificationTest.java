@@ -50,7 +50,7 @@ class HmacVerificationTest {
         HmacSecurityInterceptor hmac = new HmacSecurityInterceptor(props());
 
         TenantContext.setTenantId("t1");
-        mvc = MockMvcBuilders.standaloneSetup(new WebhookController(norm, producer, redis, new ObjectMapper()))
+        mvc = MockMvcBuilders.standaloneSetup(new WebhookController(norm, producer, redis, new ObjectMapper(), new io.micrometer.core.instrument.simple.SimpleMeterRegistry()))
                 .setControllerAdvice(new GlobalExceptionHandler())
                 .addFilters(new RequestCachingFilter())
                 .addInterceptors(hmac)
@@ -116,7 +116,7 @@ class HmacVerificationTest {
 
     @Test
     void failsClosedWhenBodyNotCached() throws Exception {
-        MockMvc noFilter = MockMvcBuilders.standaloneSetup(new WebhookController(null, producer, null, new ObjectMapper()))
+        MockMvc noFilter = MockMvcBuilders.standaloneSetup(new WebhookController(null, producer, null, new ObjectMapper(), new io.micrometer.core.instrument.simple.SimpleMeterRegistry()))
                 .addInterceptors(new HmacSecurityInterceptor(props()))
                 .build();
         noFilter.perform(req().header("X-Signature", HmacUtils.calculateHmac(BODY, SECRET)))

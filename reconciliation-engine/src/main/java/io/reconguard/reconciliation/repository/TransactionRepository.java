@@ -1,7 +1,11 @@
 package io.reconguard.reconciliation.repository;
 
 import io.reconguard.reconciliation.domain.TransactionRecord;
+import jakarta.persistence.LockModeType;
+import jakarta.persistence.QueryHint;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Lock;
+import org.springframework.data.jpa.repository.QueryHints;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
@@ -45,6 +49,12 @@ WHERE
             @Param("updatedAt") Instant updatedAt
     );
 
+    /**
+     * PC.1: rows are locked (FOR UPDATE SKIP LOCKED) so two sweeper instances never pick the same leg and a leg
+     * being matched concurrently is skipped. Must run inside a transaction.
+     */
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @QueryHints(@QueryHint(name = "jakarta.persistence.lock.timeout", value = "-2"))
     @Query("SELECT t FROM TransactionRecord t WHERE t.status = 'UNRESOLVED' AND t.createdAt < :cutoff")
     List<TransactionRecord> findStaleUnresolved(@Param("cutoff") Instant cutoff);
 

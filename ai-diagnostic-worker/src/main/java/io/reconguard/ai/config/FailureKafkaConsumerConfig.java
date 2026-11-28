@@ -70,6 +70,9 @@ public class FailureKafkaConsumerConfig {
                 new ConcurrentKafkaListenerContainerFactory<>();
         factory.setConsumerFactory(failureConsumerFactory);
         factory.getContainerProperties().setAckMode(ContainerProperties.AckMode.RECORD);
+        // 0F.10: virtual listener threads (custom factory does not inherit Boot's virtual-thread wiring)
+        factory.getContainerProperties().setListenerTaskExecutor(
+                new org.springframework.core.task.VirtualThreadTaskExecutor("ai-consumer-"));
 
         // Poison/failed records go to <topic>.DLQ on the same partition
         DeadLetterPublishingRecoverer recoverer = new DeadLetterPublishingRecoverer(

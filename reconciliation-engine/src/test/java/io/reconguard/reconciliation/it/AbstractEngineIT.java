@@ -65,7 +65,9 @@ abstract class AbstractEngineIT {
         r.add("spring.data.redis.host", REDIS::getHost);
         r.add("spring.data.redis.port", () -> REDIS.getMappedPort(6379));
         r.add("spring.kafka.bootstrap-servers", KAFKA::getBootstrapServers);
-        r.add("reconguard.kafka.partitions", () -> "3");
+        r.add("reconguard.kafka.raw-partitions", () -> "3");
+        r.add("reconguard.kafka.failure-partitions", () -> "3");
+        r.add("reconguard.kafka.dlq-partitions", () -> "3");
         // Tests call the sweeper explicitly; keep the scheduler out of the way
         r.add("reconguard.sweeper.interval-ms", () -> "3600000");
     }
@@ -134,5 +136,26 @@ abstract class AbstractEngineIT {
             });
         }
         return hit.get(0);
+    }
+
+    /** Counts records on a topic whose value contains the text (reads from the beginning for ~3 s). */
+    protected int countRecords(String topic, String valueContains) {
+        var props = new java.util.HashMap<String, Object>();
+        props.put(ConsumerConfig.BOOTSTRAP_SERVERS_CONFIG, KAFKA.getBootstrapServers());
+        props.put(ConsumerConfig.GROUP_ID_CONFIG, "it-count-" + UUID.randomUUID());
+        props.put(ConsumerConfig.AUTO_OFFSET_RESET_CONFIG, "earliest");
+        int count = 0;
+        try (KafkaConsumer<String, String> c = new KafkaConsumer<>(props, new StringDeserializer(), new StringDeserializer())) {
+            c.subscribe(List.of(topic));
+            long end = System.currentTimeMillis() + 3000;
+            while (System.currentTimeMillis() < end) {
+                for (ConsumerRecord<String, String> r : c.poll(Duration.ofMillis(300))) {
+                    if (r.value() != null && r.value().contains(valueContains)) {
+                        count++;
+                    }
+                }
+            }
+        }
+        return count;
     }
 }

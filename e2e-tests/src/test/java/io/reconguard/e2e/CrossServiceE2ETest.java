@@ -80,7 +80,9 @@ class CrossServiceE2ETest {
         engineProps.putAll(db);
         engineProps.putAll(kafka);
         engineProps.putAll(redis);
-        engineProps.put("reconguard.kafka.partitions", "3");
+        engineProps.put("reconguard.kafka.raw-partitions", "3");
+        engineProps.put("reconguard.kafka.failure-partitions", "3");
+        engineProps.put("reconguard.kafka.dlq-partitions", "3");
         engineProps.put("reconguard.sweeper.interval-ms", "2000");
         engine = ServiceProcess.start("engine", System.getProperty("e2e.engine.jar"), freePort(), engineProps);
         engine.awaitHealthy(Duration.ofSeconds(180));
@@ -107,6 +109,7 @@ class CrossServiceE2ETest {
         ingestionProps.putAll(kafka);
         ingestionProps.putAll(redis);
         ingestionProps.put("reconguard.webhook.secrets." + TENANT, SECRET);
+        ingestionProps.put("reconguard.kafka.raw-partitions", "3"); // must equal the engine count (PC.4), else ingestion grows the topic
         ingestionProps.put("management.zipkin.tracing.export.enabled", "false");
         ingestionPort = freePort();
         ingestion = ServiceProcess.start("ingestion", System.getProperty("e2e.ingestion.jar"), ingestionPort, ingestionProps);

@@ -11,6 +11,13 @@ public final class TransactionMdc implements AutoCloseable {
     public static final String TENANT_ID = "tenantId";
     public static final String ORDER_ID = "orderId";
     public static final String TRANSACTION_ID = "transactionId";
+    public static final String CORRELATION_ID = "correlationId";
+    public static final String TRACEPARENT = "traceparent";
+
+    /** Kafka record header names (PC.8). Values are UTF-8 strings; tenant and correlation are always set on outbound records. */
+    public static final String TENANT_HEADER = "X-Tenant-Id";
+    public static final String CORRELATION_HEADER = "X-Correlation-Id";
+    public static final String TRACEPARENT_HEADER = "traceparent";
 
     private TransactionMdc() {
     }
@@ -20,6 +27,24 @@ public final class TransactionMdc implements AutoCloseable {
         put(ORDER_ID, orderId);
         put(TRANSACTION_ID, transactionId);
         return new TransactionMdc();
+    }
+
+    /** As {@link #open(String, String, String)} plus correlationId / traceparent copied from Kafka header bytes (null = absent). */
+    public static TransactionMdc open(String tenantId, String orderId, String transactionId,
+                                      byte[] correlationHeader, byte[] traceparentHeader) {
+        TransactionMdc mdc = open(tenantId, orderId, transactionId);
+        put(CORRELATION_ID, headerValue(correlationHeader));
+        put(TRACEPARENT, headerValue(traceparentHeader));
+        return mdc;
+    }
+
+    /** UTF-8 header bytes to string; null when absent or blank. */
+    public static String headerValue(byte[] bytes) {
+        if (bytes == null) {
+            return null;
+        }
+        String s = new String(bytes, java.nio.charset.StandardCharsets.UTF_8);
+        return s.isBlank() ? null : s;
     }
 
     private static void put(String key, String value) {
@@ -35,5 +60,7 @@ public final class TransactionMdc implements AutoCloseable {
         MDC.remove(TENANT_ID);
         MDC.remove(ORDER_ID);
         MDC.remove(TRANSACTION_ID);
+        MDC.remove(CORRELATION_ID);
+        MDC.remove(TRACEPARENT);
     }
 }

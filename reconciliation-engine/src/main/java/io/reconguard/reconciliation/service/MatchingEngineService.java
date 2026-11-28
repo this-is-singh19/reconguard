@@ -7,6 +7,7 @@ import io.reconguard.common.model.TransactionEvent;
 import io.reconguard.common.model.TransactionEventType;
 import io.reconguard.reconciliation.config.MatchingToleranceConfig;
 import io.reconguard.reconciliation.domain.TransactionRecord;
+import io.reconguard.reconciliation.metrics.ReconMetrics;
 import io.reconguard.reconciliation.repository.TransactionRepository;
 import io.reconguard.reconciliation.window.WindowBufferService;
 import lombok.extern.slf4j.Slf4j;
@@ -25,6 +26,7 @@ public class MatchingEngineService {
     private final WindowBufferService windowBufferService;
     private final MatchingToleranceConfig toleranceConfig;
     private final MeterRegistry meterRegistry;
+    private final ReconMetrics reconMetrics;
 
     private final Counter matchedCounter;
     private final Counter unresolvedCounter;
@@ -35,18 +37,20 @@ public class MatchingEngineService {
     public MatchingEngineService(TransactionRepository transactionRepository,
                                  WindowBufferService windowBufferService,
                                  MatchingToleranceConfig toleranceConfig,
-                                 MeterRegistry meterRegistry) {
+                                 MeterRegistry meterRegistry,
+                                 ReconMetrics reconMetrics) {
         this.transactionRepository = transactionRepository;
         this.windowBufferService = windowBufferService;
         this.toleranceConfig = toleranceConfig;
         this.meterRegistry = meterRegistry;
+        this.reconMetrics = reconMetrics;
 
-        this.matchedCounter = Counter.builder("recon.matching.outcomes")
+        this.matchedCounter = Counter.builder("reconguard.recon.matching.outcomes")
                 .tag("outcome", "matched")
                 .description("Number of successfully matched transaction pairs")
                 .register(meterRegistry);
 
-        this.unresolvedCounter = Counter.builder("recon.matching.outcomes")
+        this.unresolvedCounter = Counter.builder("reconguard.recon.matching.outcomes")
                 .tag("outcome", "unresolved")
                 .description("Number of unmatched buffered transactions")
                 .register(meterRegistry);
@@ -64,7 +68,7 @@ public class MatchingEngineService {
             status = processReconciliation(event);
         } finally {
             sample.stop(
-                Timer.builder("recon.match.latency")
+                Timer.builder("reconguard.recon.match.latency")
                         .description("Latency of the reconciliation window matching engine execution")
                         .tag("tenant", event.tenantId())
                         .tag("status", status)
@@ -83,10 +87,12 @@ public class MatchingEngineService {
         // 1. Fast path: the counterpart is still in the Redis window buffer
         TransactionEvent bufferedCounterparty = windowBufferService.getBufferedCounterparty(
                 event.tenantId(), event.orderId(), counterpartSide);
+        reconMetrics.windowBufferLookup(event.tenantId(), bufferedCounterparty != null);
         if (isMatchingCounterparty(event, bufferedCounterparty)) {
             persistMatchedPair(event, bufferedCounterparty);
             windowBufferService.removeEvent(event.tenantId(), event.orderId(), counterpartSide);
             matchedCounter.increment();
+            recordLegAge(event, bufferedCounterparty.timestamp());
             log.info("Reconciliation matched buffered legs. Current TxId: {}, Counterparty TxId: {}",
                     event.transactionId(), bufferedCounterparty.transactionId());
             return STATUS_MATCHED;
@@ -111,6 +117,7 @@ public class MatchingEngineService {
 
             windowBufferService.removeEvent(event.tenantId(), event.orderId(), counterpartSide);
             matchedCounter.increment();
+            recordLegAge(event, dbCounterpart.getEventTimestamp());
             log.info("Reconciliation matched persisted legs. Current TxId: {}, Counterparty TxId: {}",
                     event.transactionId(), dbCounterpart.getId());
             return STATUS_MATCHED;
@@ -122,6 +129,13 @@ public class MatchingEngineService {
         windowBufferService.bufferEvent(event);
         unresolvedCounter.increment();
         return STATUS_UNRESOLVED;
+    }
+
+    private void recordLegAge(TransactionEvent event, Instant counterpartTimestamp) {
+        if (event.timestamp() != null && counterpartTimestamp != null) {
+            reconMetrics.legAgeAtMatch(event.tenantId(),
+                    Duration.between(counterpartTimestamp, event.timestamp()).abs());
+        }
     }
 
     private static TransactionEventType opposite(TransactionEventType type) {

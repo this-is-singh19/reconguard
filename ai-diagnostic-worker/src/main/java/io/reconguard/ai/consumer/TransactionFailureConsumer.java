@@ -13,6 +13,7 @@ import io.reconguard.common.event.TransactionFailureEvent;
 import io.reconguard.common.logging.TransactionMdc;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.kafka.annotation.KafkaListener;
+import org.springframework.messaging.handler.annotation.Header;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -62,11 +63,18 @@ public class TransactionFailureConsumer {
             groupId = "${reconguard.ai.failure-consumer.group-id:ai-diagnostic-worker-group}",
             containerFactory = "failureKafkaListenerContainerFactory"
     )
-    public void consumeFailureEvent(TransactionFailureEvent event) {
+    public void consumeFailureEvent(TransactionFailureEvent event,
+                                    @Header(name = TransactionMdc.CORRELATION_HEADER, required = false) byte[] correlationHeader,
+                                    @Header(name = TransactionMdc.TRACEPARENT_HEADER, required = false) byte[] traceparentHeader) {
         try (TransactionMdc ignored = TransactionMdc.open(
-                event.tenantId(), event.orderId(), event.transactionId())) {
+                event.tenantId(), event.orderId(), event.transactionId(), correlationHeader, traceparentHeader)) {
             processFailure(event);
         }
+    }
+
+    /** Header-less entry point (direct calls, tests). */
+    public void consumeFailureEvent(TransactionFailureEvent event) {
+        consumeFailureEvent(event, null, null);
     }
 
     /** KnownIssue category of the matched issue (low cardinality metric tag), or "NONE" when unmatched. */

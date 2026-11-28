@@ -47,5 +47,8 @@ INTERVIEW_GUIDE*.md
 PROJECT_ROADMAP.md
 PROJECT_COMPLETION_TASKS.md
 architecture
-docs/ARCHITECTURE.md
+docs/DISCREPANCY_REPORT.md
+phase-*.md
+*_IMPLEMENTATION.md
+AI_INTEGRATION_AND_FLOW.md
 reconguard_architecture.pdf

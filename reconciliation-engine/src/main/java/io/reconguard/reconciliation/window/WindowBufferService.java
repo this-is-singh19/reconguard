@@ -1,6 +1,7 @@
 package io.reconguard.reconciliation.window;
 
 import io.reconguard.common.model.TransactionEvent;
+import io.reconguard.reconciliation.config.WindowProperties;
 import io.reconguard.common.model.TransactionEventType;
 import org.springframework.data.redis.core.RedisTemplate;
 import org.springframework.stereotype.Service;
@@ -16,18 +17,19 @@ public class WindowBufferService {
 
     private final RedisTemplate<String, Object> redisTemplate;
     private static final String BUFFER_PREFIX = "reconguard:window:buffer:";
-    private static final long WINDOW_TTL_SECONDS = 35;
+    private final Duration bufferTtl;
 
-    public WindowBufferService(RedisTemplate<String, Object> redisTemplate) {
+    public WindowBufferService(RedisTemplate<String, Object> redisTemplate, WindowProperties windowProperties) {
         this.redisTemplate = redisTemplate;
+        this.bufferTtl = windowProperties.bufferTtl();
     }
 
     /**
-     * Stashes an unmatched transaction leg into the temporary 35-second window buffer.
+     * Stashes an unmatched transaction leg into the temporary configurable window buffer (reconguard.window.buffer-ttl).
      */
     public void bufferEvent(TransactionEvent event) {
         redisTemplate.opsForValue().set(key(event.tenantId(), event.orderId(), event.type()),
-                event, Duration.ofSeconds(WINDOW_TTL_SECONDS));
+                event, bufferTtl);
     }
 
     /**

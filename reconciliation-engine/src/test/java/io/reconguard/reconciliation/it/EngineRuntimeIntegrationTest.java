@@ -54,6 +54,16 @@ class EngineRuntimeIntegrationTest extends AbstractEngineIT {
     @MockitoBean
     private TransactionRepository transactionRepository;
 
+    @Autowired
+    private org.springframework.boot.actuate.health.HealthEndpoint healthEndpoint;
+
+    @Test
+    @DisplayName("PC.12: engine /actuator/health aggregate is UP (AI health indicator is not loaded in the engine)")
+    void healthIsUp() {
+        var health = healthEndpoint.health();
+        assertThat(health.getStatus().getCode()).as(health.toString()).isEqualTo("UP");
+    }
+
     @Test
     @DisplayName("Virtual threads are enabled from the engine application.yml")
     void virtualThreadsAreEnabled() throws Exception {

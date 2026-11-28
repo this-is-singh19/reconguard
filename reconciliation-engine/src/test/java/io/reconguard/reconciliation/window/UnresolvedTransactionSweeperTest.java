@@ -37,8 +37,14 @@ class UnresolvedTransactionSweeperTest {
     @Mock
     private io.reconguard.reconciliation.repository.ReconciliationFailureRepository failureRepository;
 
-    @InjectMocks
     private WindowUnresolvedTransactionSweeper sweeper;
+
+    @org.junit.jupiter.api.BeforeEach
+    void setUp() {
+        sweeper = new WindowUnresolvedTransactionSweeper(transactionRepository, failurePublisher, failureRepository,
+                new io.reconguard.reconciliation.config.WindowProperties(null, null),
+                new io.reconguard.reconciliation.metrics.ReconMetrics(new io.micrometer.core.instrument.simple.SimpleMeterRegistry()));
+    }
 
     @Test
     @DisplayName("Should transition stale UNRESOLVED records to FAILED and publish failure events")
@@ -55,6 +61,7 @@ class UnresolvedTransactionSweeperTest {
 
         when(transactionRepository.findStaleUnresolved(any(Instant.class)))
                 .thenReturn(List.of(staleRecord));
+        when(transactionRepository.markAsFailed(List.of("tx-stale-1"))).thenReturn(1);
 
         sweeper.sweepStaleUnresolvedTransactions();
 
@@ -90,6 +97,32 @@ class UnresolvedTransactionSweeperTest {
         sweeper.sweepStaleUnresolvedTransactions();
 
         verify(transactionRepository, never()).markAsFailed(any());
+        verify(failurePublisher, never()).publishFailure(anyString(), any(), anyString());
+        verify(failureRepository, never()).save(any());
+    }
+
+    @Test
+    @DisplayName("PC.1: a leg that is no longer UNRESOLVED gets no failure row and no event")
+    void skipsLegsThatChangedStateConcurrently() {
+        TransactionRecord moved = new TransactionRecord();
+        moved.setId("tx-moved");
+        moved.setTenantId("tenant-acme");
+        moved.setOrderId("order-1");
+        moved.setAmount(new BigDecimal("10.00"));
+        moved.setCurrency("USD");
+        moved.setType("ORDER");
+        moved.setStatus("UNRESOLVED");
+        moved.setEventTimestamp(Instant.now().minusSeconds(600));
+        TransactionRecord matchedMeanwhile = new TransactionRecord();
+        matchedMeanwhile.setId("tx-moved");
+        matchedMeanwhile.setStatus("MATCHED");
+
+        when(transactionRepository.findStaleUnresolved(any(Instant.class))).thenReturn(List.of(moved));
+        when(transactionRepository.markAsFailed(List.of("tx-moved"))).thenReturn(0);
+        when(transactionRepository.findAllById(List.of("tx-moved"))).thenReturn(List.of(matchedMeanwhile));
+
+        sweeper.sweepStaleUnresolvedTransactions();
+
         verify(failurePublisher, never()).publishFailure(anyString(), any(), anyString());
         verify(failureRepository, never()).save(any());
     }

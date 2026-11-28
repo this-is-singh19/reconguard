@@ -3,6 +3,7 @@ package io.reconguard.ingestion.controller;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import io.micrometer.core.instrument.MeterRegistry;
 import io.reconguard.common.model.TransactionEvent;
 import io.reconguard.common.multitenancy.TenantContext;
 import io.reconguard.ingestion.producer.TransactionProducer;
@@ -28,6 +29,7 @@ public class WebhookController {
     private final TransactionProducer transactionProducer;
     private final StringRedisTemplate redisTemplate;
     private final ObjectMapper objectMapper;
+    private final MeterRegistry meterRegistry;
 
     private static final String IDEMPOTENCY_KEY_PREFIX = "recon:ingest:idempotency:";
     private static final Duration IDEMPOTENCY_TTL = Duration.ofHours(24);
@@ -38,7 +40,9 @@ public class WebhookController {
     public WebhookController(NormalizationService normalizationService,
                              TransactionProducer transactionProducer,
                              StringRedisTemplate redisTemplate,
-                             ObjectMapper objectMapper) {
+                             ObjectMapper objectMapper,
+                             MeterRegistry meterRegistry) {
+        this.meterRegistry = meterRegistry;
         this.normalizationService = normalizationService;
         this.transactionProducer = transactionProducer;
         this.redisTemplate = redisTemplate;
@@ -62,6 +66,8 @@ public class WebhookController {
         Boolean isNewRequest = redisTemplate.opsForValue().setIfAbsent(redisKey, IN_PROGRESS, IDEMPOTENCY_TTL);
 
         if (Boolean.FALSE.equals(isNewRequest)) {
+            meterRegistry.counter("reconguard.ingest.idempotency.duplicates",
+                    "tenant", tenantId != null ? tenantId : "unknown").increment();
             log.info("Duplicate ingestion request detected. Key: {}, Tenant: {}", idempotencyKey, tenantId);
             return duplicateResponse(redisKey, idempotencyKey);
         }

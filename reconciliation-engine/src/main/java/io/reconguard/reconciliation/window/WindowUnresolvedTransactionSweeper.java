@@ -6,6 +6,8 @@ import io.reconguard.reconciliation.domain.ReconciliationFailure;
 import io.reconguard.reconciliation.repository.ReconciliationFailureRepository;
 import io.reconguard.reconciliation.repository.TransactionRepository;
 import io.reconguard.common.model.TransactionEvent;
+import io.reconguard.reconciliation.config.WindowProperties;
+import io.reconguard.reconciliation.metrics.ReconMetrics;
 import io.reconguard.common.model.MonetaryAmount;
 import io.reconguard.common.model.TransactionEventType;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -35,11 +37,16 @@ public class WindowUnresolvedTransactionSweeper {
     private static final ObjectMapper JSON = new ObjectMapper().findAndRegisterModules();
     private static final String FAILURE_REASON = "Unmatched window expiration";
 
-    private static final Duration EXPIRATION_WINDOW = Duration.ofMinutes(5);
+    private final Duration expirationWindow;
+    private final ReconMetrics metrics;
 
     public WindowUnresolvedTransactionSweeper(TransactionRepository transactionRepository,
                                               FailurePublisher failurePublisher,
-                                              ReconciliationFailureRepository failureRepository) {
+                                              ReconciliationFailureRepository failureRepository,
+                                              WindowProperties windowProperties,
+                                              ReconMetrics metrics) {
+        this.metrics = metrics;
+        this.expirationWindow = windowProperties.expiry();
         this.failureRepository = failureRepository;
         this.transactionRepository = transactionRepository;
         this.failurePublisher = failurePublisher;
@@ -56,7 +63,16 @@ public class WindowUnresolvedTransactionSweeper {
     @Scheduled(fixedDelayString = "${reconguard.sweeper.interval-ms:60000}")
     @Transactional
     public void sweepStaleUnresolvedTransactions() {
-        Instant cutoff = Instant.now().minus(EXPIRATION_WINDOW);
+        long startNanos = System.nanoTime();
+        try {
+            doSweep();
+        } finally {
+            metrics.sweepDuration(Duration.ofNanos(System.nanoTime() - startNanos));
+        }
+    }
+
+    private void doSweep() {
+        Instant cutoff = Instant.now().minus(expirationWindow);
         log.debug("Executing unresolved transaction sweep for events prior to: {}", cutoff);
 
         List<TransactionRecord> staleRecords = transactionRepository.findStaleUnresolved(cutoff);
@@ -74,8 +90,16 @@ public class WindowUnresolvedTransactionSweeper {
         // 1. Transition database status to FAILED (only rows still UNRESOLVED)
         int transitioned = transactionRepository.markAsFailed(staleIds);
         if (transitioned != staleIds.size()) {
+            // PC.1: only act on rows that really moved to FAILED. Rows are locked by the select, so this is a
+            // safety net; a leg that changed state (e.g. MATCHED) must not get a failure row or event.
             log.warn("Only {} of {} stale legs were still UNRESOLVED; the rest changed state concurrently.",
                     transitioned, staleIds.size());
+            java.util.Set<String> failedNow = transactionRepository.findAllById(staleIds).stream()
+                    .filter(r -> "FAILED".equals(r.getStatus()))
+                    .map(TransactionRecord::getId)
+                    .collect(java.util.stream.Collectors.toSet());
+            staleRecords = staleRecords.stream().filter(r -> failedNow.contains(r.getId())).toList();
+            metrics.sweepOutcome("skipped", staleIds.size() - staleRecords.size());
         }
 
         // 2. Record the failure rows now (same tx), emit the Kafka events only after commit
@@ -102,6 +126,7 @@ public class WindowUnresolvedTransactionSweeper {
             failures.add(event);
         }
 
+        metrics.sweepOutcome("failed", failures.size());
         publishAfterCommit(failures);
 
         log.info("Successfully swept and transitioned {} unresolved transactions to FAILED state.", staleRecords.size());

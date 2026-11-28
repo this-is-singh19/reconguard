@@ -118,6 +118,30 @@ class IngestionFlowIT {
         assertThat(records.get(0).value()).contains(tx);
         assertThat(new String(records.get(0).headers().lastHeader("X-Tenant-Id").value(), StandardCharsets.UTF_8))
                 .isEqualTo("t1");
+        // PC.8: a correlation id is generated when the request has none
+        assertThat(new String(records.get(0).headers().lastHeader("X-Correlation-Id").value(), StandardCharsets.UTF_8))
+                .isNotBlank();
+    }
+
+    @Test
+    @DisplayName("PC.8: caller's X-Correlation-Id is propagated unchanged to the Kafka record")
+    void correlationIdPropagated() throws Exception {
+        String tx = "tx-" + UUID.randomUUID(), order = "o-" + UUID.randomUUID();
+        String payload = body(tx, order);
+        HttpRequest req = HttpRequest.newBuilder(URI.create("http://localhost:" + port + "/api/v1/webhooks/transactions"))
+                .header("Content-Type", "application/json")
+                .header("X-Tenant-Id", "t1")
+                .header("X-Correlation-Id", "corr-it-42")
+                .header("X-Idempotency-Key", "k-" + UUID.randomUUID())
+                .header("X-Signature", HmacUtils.calculateHmac(payload, SECRET))
+                .POST(HttpRequest.BodyPublishers.ofString(payload))
+                .build();
+        assertThat(HttpClient.newHttpClient().send(req, HttpResponse.BodyHandlers.ofString()).statusCode()).isEqualTo(202);
+
+        var records = recordsForKey("t1:" + order, Duration.ofSeconds(8));
+        assertThat(records).hasSize(1);
+        assertThat(new String(records.get(0).headers().lastHeader("X-Correlation-Id").value(), StandardCharsets.UTF_8))
+                .isEqualTo("corr-it-42");
     }
 
     @Test

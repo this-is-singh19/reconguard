@@ -1,6 +1,8 @@
 package io.reconguard.health;
 
+import java.time.Duration;
 import org.springframework.ai.embedding.EmbeddingModel;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.actuate.health.Health;
 import org.springframework.boot.actuate.health.HealthIndicator;
 import org.springframework.stereotype.Component;
@@ -9,13 +11,29 @@ import org.springframework.stereotype.Component;
 public class AiWorkerHealthIndicator implements HealthIndicator {
 
     private final EmbeddingModel embeddingModel;
+    private final long ttlNanos;
 
-    public AiWorkerHealthIndicator(EmbeddingModel embeddingModel) {
+    private Health cached;
+    private long cachedAtNanos;
+
+    public AiWorkerHealthIndicator(EmbeddingModel embeddingModel,
+                                   @Value("${reconguard.ai.health.cache-ttl:30s}") Duration cacheTtl) {
         this.embeddingModel = embeddingModel;
+        this.ttlNanos = cacheTtl.toNanos();
     }
 
     @Override
-    public Health health() {
+    public synchronized Health health() {
+        long now = System.nanoTime();
+        if (cached != null && now - cachedAtNanos < ttlNanos) {
+            return cached;
+        }
+        cached = check();
+        cachedAtNanos = now;
+        return cached;
+    }
+
+    private Health check() {
         try {
             // Send a ping embedding to check if Ollama is accessible
             float[] result = embeddingModel.embed("health check");
