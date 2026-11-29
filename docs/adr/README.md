@@ -10,13 +10,13 @@ Format: Status / Context / Decision / Consequences. Status values:
 | 0001 | Spring Boot 3.5.13 line | Accepted |
 | 0002 | Spring AI 1.1.8 instead of LangChain4j | Accepted |
 | 0003 | VARCHAR(64) natural ids | Accepted |
-| 0004 | `known_issues` column names | Accepted (threshold and tenant columns planned, G1.9) |
+| 0004 | `known_issues` column names | Accepted (threshold and tenant columns added, G1.9) |
 | 0005 | Single 0.90 / 0.75 AI threshold set (0.85 dropped) | Accepted |
 | 0006 | Matching tolerances: amount 0.02, time 120 s | Accepted (per-tenant planned, G2.3) |
 | 0007 | Webhook signature header `X-Webhook-Signature: sha256=` | Accepted – implementation planned (G5.1) |
 | 0008 | `messageId` on the canonical event | Accepted – implementation planned (G1.4) |
 | 0009 | Producer `enable.idempotence=true` | Accepted – implementation planned (A4.8) |
-| 0010 | Topic partition counts | Accepted – implementation planned (A3.15) |
+| 0010 | Topic partition counts | Accepted – implemented (A3.15) |
 - [0011](0011-ingestion-dedup.md) Ingestion dedup on idempotency key only
 - [0014](0014-virtual-threads-blocking-mvc.md) Virtual threads with blocking MVC
 - [0015](0015-hnsw-over-ivfflat.md) HNSW over IVFFlat
@@ -30,3 +30,5 @@ Format: Status / Context / Decision / Consequences. Status values:
 - [0023](0023-lifecycle-and-gateway-sla.md) Leg lifecycle and per-gateway SLA (G1.2)
 - [0024](0024-db-authoritative-idempotency.md) DB-authoritative idempotency, at-least-once (G1.4)
 - [0025](0025-match-cardinality-and-groups.md) Match cardinality and match groups (G1.6)
+- [0026](0026-rls-tenant-isolation.md) Tenant isolation: repository filter plus Postgres RLS (G1.7)
+- [0027](0027-multi-tenancy-deployment-model.md) Shared worker pool by default (G1.8)

@@ -16,5 +16,5 @@ Shared infrastructure, logical isolation everywhere:
 - Management API: bearer JWT (D1).
 
 ## Consequences
-- Leakage prevention is by code and tests, not by the database. Postgres RLS is a possible later hardening (E4).
+- Leakage prevention is by code and tests, plus Postgres RLS on the engine-owned tables (ADR 0026, G1.7). RLS only binds non-superuser roles.
 - Every new query, key or metric must carry the tenant; metrics use a `tenant` tag but never per-entity ids (ADR 0013).

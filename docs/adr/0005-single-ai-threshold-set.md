@@ -21,5 +21,5 @@ One threshold set:
 ## Consequences
 
 - The guide's 0.85 line is removed.
-- Thresholds are constants today. Per-tenant or per-issue thresholds are not implemented (see ADR 0004).
+- The 0.90 / 0.75 set is the only default. A known issue may carry an optional `confidence_threshold` override (ADR 0004, G1.9); per-tenant thresholds are not implemented.
 - Removing the dead 0.80 engine code is a separate cleanup task.

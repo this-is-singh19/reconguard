@@ -14,4 +14,4 @@ Row-level isolation only: `tenant_id` column on every tenant table, enforced in 
 - Tenant onboarding needs no DDL (no migration per tenant); `POST /admin/tenants` (G5.9) only inserts config rows.
 - Noisy-neighbour and bulk tenant deletion are handled by indexes and time-based partitioning (G2.6), not per-tenant partitions.
 - Revisit if a single tenant exceeds roughly 30% of rows, or a contract requires physical isolation. Migrating then means re-creating tables as partitioned and copying.
-- Cross-tenant leakage is prevented by code, not the DB; consider Postgres RLS later (E4).
+- Cross-tenant leakage is prevented by code and, since G1.7, by Postgres RLS as a second layer (ADR 0026). Deployment model: ADR 0027.

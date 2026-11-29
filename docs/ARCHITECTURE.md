@@ -18,7 +18,7 @@ Root `architecture` and `reconguard_architecture.pdf` carry the original guide v
 |---|---|---|---|
 | Ids | `VARCHAR(64)` natural keys (`reconciliation_failures.id` is UUID) | In code | [0003](adr/0003-varchar-natural-ids.md) |
 | `known_issues` columns | `issue_id, pattern_name, category, description, recommended_action, embedding` | In code | [0004](adr/0004-known-issues-column-names.md) |
-| `known_issues` tenant / threshold columns | `tenant_id`, `confidence_threshold` | Planned (G1.9) | [0004](adr/0004-known-issues-column-names.md) |
+| `known_issues` tenant / threshold columns | `tenant_id` (NULL = global), `confidence_threshold` (optional per-issue override of the 0.75 cutoff) | In code (V18, G1.9) | [0004](adr/0004-known-issues-column-names.md) |
 | `resolution_suggestions` link | `transaction_id` + composite FK to `transactions` | In code. Link to failure id planned (A2.8) | – |
 
 ## AI classification
@@ -41,14 +41,15 @@ Root `architecture` and `reconguard_architecture.pdf` carry the original guide v
 | Item | Decision | Status | ADR |
 |---|---|---|---|
 | Signature header | `X-Webhook-Signature: sha256=<hmac>` | Planned (G5.1). Code reads `X-Signature`, bare hex | [0007](adr/0007-webhook-signature-header.md) |
-| `messageId` on canonical event | Unique per message | Planned (G1.4) | [0008](adr/0008-message-id.md) |
+| `messageId` / `correlationKey` on canonical event | Unique per delivery / partition+match key (defaults to `orderId`) | In code (G1.4, G1.1) | [0008](adr/0008-message-id.md), [0024](adr/0024-db-authoritative-idempotency.md) |
 | Producer idempotence | `acks=all` + `enable.idempotence=true` | In code in ingestion (A4.8) and engine (PC.10) | [0009](adr/0009-producer-idempotence.md) |
 
 ## Kafka topics
 
 | Item | Decision | Status | ADR |
 |---|---|---|---|
-| Raw transactions topic | Partition key `tenantId:orderId` | In code (ingestion, engine failures, dev controller). Correlation key for gateways without `orderId` planned (G1.1) | – |
+| Raw transactions topic | Partition key `tenantId:correlationKey` (correlationKey defaults to `orderId`) | In code (G1.1) | [0022](adr/0022-pending-state-in-postgres.md) |
+| Topic topology | Shared topics (raw, failures, one DLQ each), no per-tenant topics; tenant in key, payload and `X-Tenant-Id` header | In code (G1.5) | [0016](adr/0016-single-shared-topic.md) |
 | Headers | `X-Tenant-Id`, `X-Correlation-Id`, `traceparent` pass-through | In code (PC.8) | – |
 | Partition counts | 12 raw, 6 failures, 6 DLQs; broker auto-create off | In code (PC.4). Ingestion and engine must use the same raw count | [0010](adr/0010-partition-counts.md) |
 | Metric naming | `reconguard.*` prefix, `tenant` tag, `application` common tag, no per-entity id tags | Implemented (PC.6) | [0013](adr/0013-metric-naming.md) |
@@ -64,6 +65,8 @@ Root `architecture` and `reconguard_architecture.pdf` carry the original guide v
 
 ## Open items
 
-- Shared topic model and tenant-keyed partitions: G1.5, G1.1.
-- Window lifecycle model (Redis HASH vs current 35 s string key): G1.2, G1.3.
+- Delivery semantics: at-least-once delivery with idempotent processing (inbox table), never "exactly-once" (ADR 0024).
+- Pending-leg state: Postgres `pending_legs` is the source of truth, Redis is a cache (ADR 0022). Lifecycle and per-gateway SLA: ADR 0023. Match cardinality: ADR 0025.
+- Tenant isolation: repository filter plus Postgres RLS (ADR 0026); deployment model (ADR 0027).
+- Autoscaling: KEDA Kafka scaler (or prometheus-adapter on `kafka_consumergroup_lag`), max replicas at most 12 = raw partitions (ADR 0010).
 - Management API, RBAC, rate limiting: D, E phases.
