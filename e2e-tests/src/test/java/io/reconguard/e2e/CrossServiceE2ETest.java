@@ -218,7 +218,8 @@ class CrossServiceE2ETest {
         String body = """
                 {"transactionId":"%s","tenantId":"%s","orderId":"%s",
                  "monetaryAmount":{"value":%s,"currency":"USD"},
-                 "type":"%s","timestamp":"%s"}""".formatted(tx, TENANT, order, amount, type, Instant.now());
+                 "type":"%s","timestamp":"%s","errorCode":"%s"}""".formatted(tx, TENANT, order, amount, type, Instant.now(), order);
+        // D9: order IDs are no longer embedded; errorCode is, so the SCENARIO marker travels there.
         HttpRequest req = HttpRequest.newBuilder(URI.create("http://localhost:" + ingestionPort + "/api/v1/webhooks/transactions"))
                 .header("Content-Type", "application/json")
                 .header("X-Tenant-Id", TENANT)
