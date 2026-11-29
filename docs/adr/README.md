@@ -26,3 +26,7 @@ Format: Status / Context / Decision / Consequences. Status values:
 - [0019](0019-tenant-isolation-strategy.md) Tenant isolation strategy
 - [0020](0020-fx-out-of-scope.md) FX out of scope (A3.13)
 - [0021](0021-orders-arrive-via-webhook.md) Orders via webhook, no CDC (A4.9)
+- [0022](0022-pending-state-in-postgres.md) Pending leg state in Postgres, correlation key (G1.1, G1.3)
+- [0023](0023-lifecycle-and-gateway-sla.md) Leg lifecycle and per-gateway SLA (G1.2)
+- [0024](0024-db-authoritative-idempotency.md) DB-authoritative idempotency, at-least-once (G1.4)
+- [0025](0025-match-cardinality-and-groups.md) Match cardinality and match groups (G1.6)
