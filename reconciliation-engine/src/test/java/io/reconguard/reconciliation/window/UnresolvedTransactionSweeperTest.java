@@ -1,7 +1,7 @@
 package io.reconguard.reconciliation.window;
 
 import io.reconguard.common.model.TransactionEvent;
-import io.reconguard.reconciliation.consumer.FailurePublisher;
+import io.reconguard.reconciliation.outbox.OutboxService;
 import io.reconguard.reconciliation.domain.TransactionRecord;
 import io.reconguard.reconciliation.repository.TransactionRepository;
 import org.junit.jupiter.api.DisplayName;
@@ -33,7 +33,7 @@ class UnresolvedTransactionSweeperTest {
     private TransactionRepository transactionRepository;
 
     @Mock
-    private FailurePublisher failurePublisher;
+    private OutboxService failurePublisher;
 
     @Mock
     private io.reconguard.reconciliation.repository.ReconciliationFailureRepository failureRepository;
@@ -75,7 +75,7 @@ class UnresolvedTransactionSweeperTest {
         verify(pendingLegRepository).deleteAllByTransactionIds(List.of("tx-stale-1"));
 
         ArgumentCaptor<TransactionEvent> eventCaptor = ArgumentCaptor.forClass(TransactionEvent.class);
-        verify(failurePublisher, times(1)).publishFailure(
+        verify(failurePublisher, times(1)).enqueueFailure(
                 eq("tenant-acme"), eventCaptor.capture(), eq("Unmatched window expiration"));
 
         ArgumentCaptor<io.reconguard.reconciliation.domain.ReconciliationFailure> failureCaptor =
@@ -104,7 +104,7 @@ class UnresolvedTransactionSweeperTest {
         sweeper.sweepStaleUnresolvedTransactions();
 
         verify(transactionRepository, never()).markAsFailed(any());
-        verify(failurePublisher, never()).publishFailure(anyString(), any(), anyString());
+        verify(failurePublisher, never()).enqueueFailure(anyString(), any(), anyString());
         verify(failureRepository, never()).save(any());
     }
 
@@ -130,7 +130,7 @@ class UnresolvedTransactionSweeperTest {
 
         sweeper.sweepStaleUnresolvedTransactions();
 
-        verify(failurePublisher, never()).publishFailure(anyString(), any(), anyString());
+        verify(failurePublisher, never()).enqueueFailure(anyString(), any(), anyString());
         verify(failureRepository, never()).save(any());
         verify(pendingLegRepository, never()).deleteAllByTransactionIds(any());
     }

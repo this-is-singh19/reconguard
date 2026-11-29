@@ -32,3 +32,4 @@ Format: Status / Context / Decision / Consequences. Status values:
 - [0025](0025-match-cardinality-and-groups.md) Match cardinality and match groups (G1.6)
 - [0026](0026-rls-tenant-isolation.md) Tenant isolation: repository filter plus Postgres RLS (G1.7)
 - [0027](0027-multi-tenancy-deployment-model.md) Shared worker pool by default (G1.8)
+- [0028](0028-transactional-outbox.md) Transactional outbox, polling relay (G2.1)
