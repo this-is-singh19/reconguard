@@ -84,6 +84,8 @@ class CrossServiceE2ETest {
         engineProps.put("reconguard.kafka.failure-partitions", "3");
         engineProps.put("reconguard.kafka.dlq-partitions", "3");
         engineProps.put("reconguard.sweeper.interval-ms", "2000");
+        // Phase D: management API refuses to start without a >=32-byte signing secret
+        engineProps.put("reconguard.security.jwt.secret", "e2e-test-jwt-secret-at-least-32-bytes-long");
         engine = ServiceProcess.start("engine", System.getProperty("e2e.engine.jar"), freePort(), engineProps);
         engine.awaitHealthy(Duration.ofSeconds(180));
 
