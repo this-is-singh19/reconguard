@@ -46,6 +46,22 @@ public class TransactionRecord {
     @Column(name = "matched_with_transaction_id")
     private String matchedWithTransactionId;
 
+    /** G1.1: key tying the legs of one business transaction together; null on legacy rows (use orderId). */
+    @Column(name = "correlation_key", length = 128)
+    private String correlationKey;
+
+    /** G1.2: gateway the leg came from; selects the SLA in gateway_profiles. */
+    @Column(name = "gateway", length = 64)
+    private String gateway;
+
+    /** G1.2: when an UNRESOLVED leg is failed by the sweeper. */
+    @Column(name = "expires_at")
+    private Instant expiresAt;
+
+    /** G1.6: match group this leg belongs to (as anchor or attached leg). */
+    @Column(name = "match_group_id")
+    private java.util.UUID matchGroupId;
+
     @CreationTimestamp
     @Column(name = "created_at", nullable = false, updatable = false)
     private Instant createdAt;

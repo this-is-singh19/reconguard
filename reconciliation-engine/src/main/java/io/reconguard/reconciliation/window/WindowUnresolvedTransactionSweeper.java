@@ -3,6 +3,7 @@ package io.reconguard.reconciliation.window;
 import io.reconguard.reconciliation.consumer.FailurePublisher;
 import io.reconguard.reconciliation.domain.TransactionRecord;
 import io.reconguard.reconciliation.domain.ReconciliationFailure;
+import io.reconguard.reconciliation.repository.PendingLegRepository;
 import io.reconguard.reconciliation.repository.ReconciliationFailureRepository;
 import io.reconguard.reconciliation.repository.TransactionRepository;
 import io.reconguard.common.model.TransactionEvent;
@@ -33,6 +34,7 @@ public class WindowUnresolvedTransactionSweeper {
     private final TransactionRepository transactionRepository;
     private final FailurePublisher failurePublisher;
     private final ReconciliationFailureRepository failureRepository;
+    private final PendingLegRepository pendingLegRepository;
 
     private static final ObjectMapper JSON = new ObjectMapper().findAndRegisterModules();
     private static final String FAILURE_REASON = "Unmatched window expiration";
@@ -43,11 +45,13 @@ public class WindowUnresolvedTransactionSweeper {
     public WindowUnresolvedTransactionSweeper(TransactionRepository transactionRepository,
                                               FailurePublisher failurePublisher,
                                               ReconciliationFailureRepository failureRepository,
+                                              PendingLegRepository pendingLegRepository,
                                               WindowProperties windowProperties,
                                               ReconMetrics metrics) {
         this.metrics = metrics;
         this.expirationWindow = windowProperties.expiry();
         this.failureRepository = failureRepository;
+        this.pendingLegRepository = pendingLegRepository;
         this.transactionRepository = transactionRepository;
         this.failurePublisher = failurePublisher;
     }
@@ -72,10 +76,12 @@ public class WindowUnresolvedTransactionSweeper {
     }
 
     private void doSweep() {
-        Instant cutoff = Instant.now().minus(expirationWindow);
-        log.debug("Executing unresolved transaction sweep for events prior to: {}", cutoff);
+        // G1.2: each leg carries its own expires_at (per-gateway SLA). Legacy rows without one use the default window.
+        Instant now = Instant.now();
+        Instant legacyCutoff = now.minus(expirationWindow);
+        log.debug("Executing unresolved transaction sweep at: {}", now);
 
-        List<TransactionRecord> staleRecords = transactionRepository.findStaleUnresolved(cutoff);
+        List<TransactionRecord> staleRecords = transactionRepository.findStaleUnresolved(now, legacyCutoff);
 
         if (staleRecords.isEmpty()) {
             return;
@@ -102,6 +108,11 @@ public class WindowUnresolvedTransactionSweeper {
             metrics.sweepOutcome("skipped", staleIds.size() - staleRecords.size());
         }
 
+        // G1.3: a failed leg is no longer pending
+        if (!staleRecords.isEmpty()) {
+            pendingLegRepository.deleteAllByTransactionIds(staleRecords.stream().map(TransactionRecord::getId).toList());
+        }
+
         // 2. Record the failure rows now (same tx), emit the Kafka events only after commit
         List<TransactionEvent> failures = new ArrayList<>();
         for (TransactionRecord record : staleRecords) {
@@ -109,9 +120,7 @@ public class WindowUnresolvedTransactionSweeper {
                     ? record.getEventTimestamp()
                     : record.getCreatedAt();
 
-            TransactionEventType type = "ORDER".equalsIgnoreCase(record.getType())
-                    ? TransactionEventType.ORDER
-                    : TransactionEventType.PAYMENT;
+            TransactionEventType type = TransactionEventType.valueOf(record.getType().toUpperCase());
 
             TransactionEvent event = new TransactionEvent(
                     record.getId(),
@@ -119,7 +128,12 @@ public class WindowUnresolvedTransactionSweeper {
                     record.getOrderId(),
                     new MonetaryAmount(record.getAmount(), record.getCurrency()),
                     type,
-                    timestamp
+                    timestamp,
+                    record.getGateway(),
+                    null,
+                    null,
+                    null,
+                    record.getCorrelationKey()
             );
 
             recordFailure(record, timestamp);

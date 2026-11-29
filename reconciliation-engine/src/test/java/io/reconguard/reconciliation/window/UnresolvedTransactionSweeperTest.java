@@ -37,11 +37,14 @@ class UnresolvedTransactionSweeperTest {
     @Mock
     private io.reconguard.reconciliation.repository.ReconciliationFailureRepository failureRepository;
 
+    @Mock
+    private io.reconguard.reconciliation.repository.PendingLegRepository pendingLegRepository;
+
     private WindowUnresolvedTransactionSweeper sweeper;
 
     @org.junit.jupiter.api.BeforeEach
     void setUp() {
-        sweeper = new WindowUnresolvedTransactionSweeper(transactionRepository, failurePublisher, failureRepository,
+        sweeper = new WindowUnresolvedTransactionSweeper(transactionRepository, failurePublisher, failureRepository, pendingLegRepository,
                 new io.reconguard.reconciliation.config.WindowProperties(null, null),
                 new io.reconguard.reconciliation.metrics.ReconMetrics(new io.micrometer.core.instrument.simple.SimpleMeterRegistry()));
     }
@@ -59,13 +62,15 @@ class UnresolvedTransactionSweeperTest {
         staleRecord.setStatus("UNRESOLVED");
         staleRecord.setEventTimestamp(Instant.now().minusSeconds(600)); // 10 minutes old
 
-        when(transactionRepository.findStaleUnresolved(any(Instant.class)))
+        when(transactionRepository.findStaleUnresolved(any(Instant.class), any(Instant.class)))
                 .thenReturn(List.of(staleRecord));
         when(transactionRepository.markAsFailed(List.of("tx-stale-1"))).thenReturn(1);
 
         sweeper.sweepStaleUnresolvedTransactions();
 
         verify(transactionRepository, times(1)).markAsFailed(List.of("tx-stale-1"));
+        // G1.3: the failed leg leaves pending_legs
+        verify(pendingLegRepository).deleteAllByTransactionIds(List.of("tx-stale-1"));
 
         ArgumentCaptor<TransactionEvent> eventCaptor = ArgumentCaptor.forClass(TransactionEvent.class);
         verify(failurePublisher, times(1)).publishFailure(
@@ -91,7 +96,7 @@ class UnresolvedTransactionSweeperTest {
     @Test
     @DisplayName("Should do nothing when no stale records are found")
     void shouldDoNothingWhenNoStaleRecordsFound() {
-        when(transactionRepository.findStaleUnresolved(any(Instant.class)))
+        when(transactionRepository.findStaleUnresolved(any(Instant.class), any(Instant.class)))
                 .thenReturn(List.of());
 
         sweeper.sweepStaleUnresolvedTransactions();
@@ -117,7 +122,7 @@ class UnresolvedTransactionSweeperTest {
         matchedMeanwhile.setId("tx-moved");
         matchedMeanwhile.setStatus("MATCHED");
 
-        when(transactionRepository.findStaleUnresolved(any(Instant.class))).thenReturn(List.of(moved));
+        when(transactionRepository.findStaleUnresolved(any(Instant.class), any(Instant.class))).thenReturn(List.of(moved));
         when(transactionRepository.markAsFailed(List.of("tx-moved"))).thenReturn(0);
         when(transactionRepository.findAllById(List.of("tx-moved"))).thenReturn(List.of(matchedMeanwhile));
 
@@ -125,5 +130,6 @@ class UnresolvedTransactionSweeperTest {
 
         verify(failurePublisher, never()).publishFailure(anyString(), any(), anyString());
         verify(failureRepository, never()).save(any());
+        verify(pendingLegRepository, never()).deleteAllByTransactionIds(any());
     }
 }

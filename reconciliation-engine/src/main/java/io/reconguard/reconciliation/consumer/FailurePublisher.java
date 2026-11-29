@@ -57,7 +57,7 @@ public class FailurePublisher {
                 event.region()
         );
 
-        String key = tenantId + ":" + event.orderId();
+        String key = tenantId + ":" + event.effectiveCorrelationKey();
 
         // PC.8: correlation/traceparent propagate from the consumer's MDC; sweeper-originated failures have none, so generate.
         String correlationId = MDC.get(TransactionMdc.CORRELATION_ID);

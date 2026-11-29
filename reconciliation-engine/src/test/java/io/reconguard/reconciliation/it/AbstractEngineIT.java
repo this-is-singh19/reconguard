@@ -83,6 +83,9 @@ abstract class AbstractEngineIT {
     @BeforeEach
     void cleanState() {
         jdbc.update("DELETE FROM reconciliation_failures");
+        jdbc.update("DELETE FROM pending_legs");
+        jdbc.update("DELETE FROM match_groups");
+        jdbc.update("DELETE FROM inbox_messages");
         jdbc.update("DELETE FROM transactions");
         // transactions.tenant_id is a FK to tenants: tenants must be provisioned before their events can persist
         for (String t : List.of("tenant-it", "tenant-A", "tenant-B")) {

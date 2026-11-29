@@ -24,16 +24,6 @@ public interface TransactionRepository extends JpaRepository<TransactionRecord, 
 
     java.util.Optional<TransactionRecord> findByIdAndTenantId(String id, String tenantId);
 
-    /**
-     * All UNRESOLVED legs of an order for a tenant. Returns a list because one order can have several
-     * unresolved legs (A3.5); the caller picks the counterpart that matches within tolerance.
-     */
-    @Query("SELECT t FROM TransactionRecord t WHERE t.orderId = :orderId AND t.tenantId = :tenantId AND t.status = 'UNRESOLVED'")
-    List<TransactionRecord> findUnresolvedByOrderIdAndTenant(
-            @Param("orderId") String orderId,
-            @Param("tenantId") String tenantId
-    );
-
     /** Tenant-scoped existence check: a transaction id is only "seen" for the tenant that sent it (A3.12). */
     boolean existsByIdAndTenantId(String id, String tenantId);
 
@@ -62,8 +52,43 @@ WHERE
      */
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @QueryHints(@QueryHint(name = "jakarta.persistence.lock.timeout", value = "-2"))
-    @Query("SELECT t FROM TransactionRecord t WHERE t.status = 'UNRESOLVED' AND t.createdAt < :cutoff")
-    List<TransactionRecord> findStaleUnresolved(@Param("cutoff") Instant cutoff);
+    @Query("SELECT t FROM TransactionRecord t WHERE t.status = 'UNRESOLVED' AND "
+            + "((t.expiresAt IS NOT NULL AND t.expiresAt < :now) OR (t.expiresAt IS NULL AND t.createdAt < :legacyCutoff))")
+    List<TransactionRecord> findStaleUnresolved(@Param("now") Instant now, @Param("legacyCutoff") Instant legacyCutoff);
+
+    /** G1.2: FAILED legs of a correlation key, candidates for a late match. */
+    @Query("SELECT t FROM TransactionRecord t WHERE t.tenantId = :tenantId AND t.status = 'FAILED' "
+            + "AND COALESCE(t.correlationKey, t.orderId) = :key AND t.type IN :types ORDER BY t.eventTimestamp ASC")
+    List<TransactionRecord> findFailedByCorrelation(@Param("tenantId") String tenantId, @Param("key") String key,
+                                                    @Param("types") java.util.Collection<String> types);
+
+    /** G1.6: anchor candidates (any of the given statuses) of a correlation key. */
+    @Query("SELECT t FROM TransactionRecord t WHERE t.tenantId = :tenantId AND t.status IN :statuses "
+            + "AND COALESCE(t.correlationKey, t.orderId) = :key AND t.type IN :types ORDER BY t.eventTimestamp ASC")
+    List<TransactionRecord> findAnchors(@Param("tenantId") String tenantId, @Param("key") String key,
+                                        @Param("types") java.util.Collection<String> types,
+                                        @Param("statuses") java.util.Collection<String> statuses);
+
+    /** G1.2: a FAILED leg closed by a late counterpart. Status-guarded; returns rows changed. */
+    @Modifying(clearAutomatically = true, flushAutomatically = true)
+    @Query("""
+UPDATE TransactionRecord t
+SET t.status = 'LATE_MATCHED', t.matchedWithTransactionId = :matchedWith, t.updatedAt = :updatedAt
+WHERE t.id = :targetId AND t.tenantId = :tenantId AND t.status = 'FAILED'
+""")
+    int linkLateMatch(@Param("targetId") String targetId, @Param("matchedWith") String matchedWith,
+                      @Param("tenantId") String tenantId, @Param("updatedAt") Instant updatedAt);
+
+    /** G1.6: a pending leg consumed into a match group. Status-guarded; returns rows changed. */
+    @Modifying(clearAutomatically = true, flushAutomatically = true)
+    @Query("""
+UPDATE TransactionRecord t
+SET t.status = 'MATCHED', t.matchedWithTransactionId = :matchedWith, t.matchGroupId = :groupId, t.updatedAt = :updatedAt
+WHERE t.id = :targetId AND t.tenantId = :tenantId AND t.status = 'UNRESOLVED'
+""")
+    int linkToGroup(@Param("targetId") String targetId, @Param("matchedWith") String matchedWith,
+                    @Param("groupId") java.util.UUID groupId, @Param("tenantId") String tenantId,
+                    @Param("updatedAt") Instant updatedAt);
 
     /**
      * Status-guarded transition (A3.7): only rows still UNRESOLVED move to FAILED, so a leg matched
