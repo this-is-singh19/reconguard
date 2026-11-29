@@ -32,6 +32,13 @@ public class VectorSimilaritySearchService {
      */
     @Transactional(readOnly = true)
     public List<VectorMatchProjection> searchSimilarIssues(float[] embedding, int topK, String tenantId) {
+        return searchSimilarIssues(embedding, topK, tenantId, null, null);
+    }
+
+    /** G4.1 hybrid search: issues pinned to another gateway / error code are filtered out in SQL before ranking. */
+    @Transactional(readOnly = true)
+    public List<VectorMatchProjection> searchSimilarIssues(float[] embedding, int topK, String tenantId,
+                                                           String gateway, String errorCode) {
         if (embedding == null || embedding.length == 0) {
             log.warn("Empty or null embedding passed to similarity search");
             return List.of();
@@ -43,7 +50,8 @@ public class VectorSimilaritySearchService {
             String vectorString = Arrays.toString(embedding);
 
             log.debug("Executing pgvector top-{} similarity search", topK);
-            List<VectorMatchProjection> matches = knownIssueRepository.findTopKSimilarIssues(vectorString, topK, tenantId);
+            List<VectorMatchProjection> matches = knownIssueRepository.findTopKSimilarIssues(vectorString, topK, tenantId,
+                    blankToNull(gateway), blankToNull(errorCode));
 
             log.info("Found {} vector matches in known_issues table", matches.size());
             matches.forEach(m -> log.debug("Match: IssueID={}, Category={}, Score={}",
@@ -53,5 +61,9 @@ public class VectorSimilaritySearchService {
         } finally {
             metrics.recordVectorSearchLatency(System.nanoTime() - startTime, tenantId);
         }
+    }
+
+    private static String blankToNull(String v) {
+        return v == null || v.isBlank() ? null : v.trim();
     }
 }

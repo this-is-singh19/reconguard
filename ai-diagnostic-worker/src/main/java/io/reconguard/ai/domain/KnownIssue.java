@@ -38,6 +38,17 @@ public class KnownIssue {
     @Column(name = "confidence_threshold", precision = 5, scale = 4)
     private java.math.BigDecimal confidenceThreshold;
 
+    /** G4.1: optional pin; when set the issue is only a candidate for failures of this gateway. */
+    @Column(name = "gateway", length = 64)
+    private String gateway;
+
+    /** G4.1: optional pin to a gateway error code. */
+    @Column(name = "error_code", length = 64)
+    private String errorCode;
+
+    @Column(name = "context_version", nullable = false)
+    private int contextVersion = 1;
+
     @Column(name = "created_at")
     private Instant createdAt;
 

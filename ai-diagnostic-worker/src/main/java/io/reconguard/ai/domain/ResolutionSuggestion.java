@@ -44,6 +44,10 @@ public class ResolutionSuggestion {
     @Column(name = "auto_applied", nullable = false)
     private boolean autoApplied;
 
+    /** G4.1: which stage of the chain produced this result: RULE, VECTOR or LLM. */
+    @Column(name = "classifier", nullable = false, length = 16)
+    private String classifier = "VECTOR";
+
     @Column(name = "failure_id")
     private java.util.UUID failureId;
 

@@ -38,6 +38,11 @@ public class FailureRecordRepository {
                 tenantId, transactionId);
     }
 
+    /** Id of the engine-written failure row, if it exists (used by the rule path, which computes no embedding). */
+    public Optional<UUID> findFailureId(String tenantId, String transactionId) {
+        return findId(tenantId, transactionId);
+    }
+
     private Optional<UUID> findId(String tenantId, String transactionId) {
         return jdbc.query("SELECT id FROM reconciliation_failures WHERE tenant_id = ? AND transaction_id = ?",
                         (rs, i) -> rs.getObject("id", UUID.class), tenantId, transactionId)

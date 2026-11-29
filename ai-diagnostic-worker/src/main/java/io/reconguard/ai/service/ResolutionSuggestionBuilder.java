@@ -91,6 +91,7 @@ public class ResolutionSuggestionBuilder {
         suggestion.setConfidenceScore(formattedScore);
         suggestion.setStatus(status);
         suggestion.setAutoApplied("AUTO_RESOLVED".equals(status));
+        suggestion.setClassifier("VECTOR");
         suggestion.setReasoning(reasoning);
         suggestion.setSuggestedAction(suggestedAction);
         suggestion.setCreatedAt(now);
@@ -99,6 +100,26 @@ public class ResolutionSuggestionBuilder {
                 event.transactionId(), status, formattedScore);
 
         return suggestion;
+    }
+
+    /**
+     * G4.1: result of a deterministic rule. Never AUTO_RESOLVED: a rule hit is a classification that a human confirms
+     * (G4.4 keeps auto-apply behind its own guardrails).
+     */
+    public ResolutionSuggestion buildFromRule(TransactionFailureEvent event, RuleBasedClassifier.RuleResult rule) {
+        ResolutionSuggestion s = new ResolutionSuggestion();
+        s.setSuggestionId(suggestionId(event.tenantId(), event.transactionId()));
+        s.setTransactionId(event.transactionId());
+        s.setTenantId(event.tenantId());
+        s.setMatchedIssueId(rule.issueId());
+        s.setConfidenceScore(new BigDecimal("0.9500"));
+        s.setStatus("AUTO_CLASSIFIED");
+        s.setAutoApplied(false);
+        s.setClassifier("RULE");
+        s.setReasoning(rule.reasoning());
+        s.setSuggestedAction("REVIEW_RECOMMENDED: " + rule.action());
+        s.setCreatedAt(Instant.now());
+        return s;
     }
 
     /** G3.3: embedding provider unavailable; a human-visible NEEDS_REVIEW row that the re-classification job will replace. */

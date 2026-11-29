@@ -67,6 +67,16 @@ public class AiDiagnosticMetrics {
         }).incrementAndGet();
     }
 
+    /** G4.1: which classifier stage (RULE | VECTOR | LLM) produced a result, for evaluation. */
+    public void incrementClassifier(String tenantId, String classifier) {
+        Counter.builder("reconguard.ai.classifier.total")
+                .description("Suggestions by producing classifier stage")
+                .tag("tenant", tenantId != null ? tenantId : "unknown")
+                .tag("classifier", classifier != null ? classifier : "VECTOR")
+                .register(registry)
+                .increment();
+    }
+
     /** G3.3: failures parked because embeddings were unavailable (cause = exception class, low cardinality). */
     public void incrementEmbeddingUnavailable(String tenantId, String cause) {
         Counter.builder("reconguard.ai.embedding.unavailable.total")

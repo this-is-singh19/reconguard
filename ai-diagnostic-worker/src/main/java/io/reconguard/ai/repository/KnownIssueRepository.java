@@ -24,12 +24,16 @@ public interface KnownIssueRepository extends JpaRepository<KnownIssue, String> 
             FROM known_issues k
             WHERE k.embedding IS NOT NULL
               AND (k.tenant_id IS NULL OR k.tenant_id = :tenantId)
+              AND (k.gateway IS NULL OR LOWER(k.gateway) = LOWER(CAST(:gateway AS VARCHAR)))
+              AND (k.error_code IS NULL OR LOWER(k.error_code) = LOWER(CAST(:errorCode AS VARCHAR)))
             ORDER BY k.embedding <=> CAST(:vector AS vector) ASC
             LIMIT :topK
             """, nativeQuery = true)
     List<VectorMatchProjection> findTopKSimilarIssues(
             @Param("vector") String vectorString,
             @Param("topK") int topK,
-            @Param("tenantId") String tenantId
+            @Param("tenantId") String tenantId,
+            @Param("gateway") String gateway,
+            @Param("errorCode") String errorCode
     );
 }
