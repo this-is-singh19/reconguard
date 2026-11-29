@@ -42,3 +42,5 @@ Format: Status / Context / Decision / Consequences. Status values:
 - [0035](0035-non-blocking-retries.md) Non-blocking retries via retry topics (G3.2)
 - [0036](0036-embedding-circuit-breaker.md) Embedding circuit breaker and re-classification queue (G3.3)
 - [0037](0037-dlq-admin-api.md) Dead-letter admin API (G3.4)
+- [0038](0038-schema-registry-avro-contracts.md) Avro contracts and Schema Registry, partial (G3.5)
+- [0039](0039-per-tenant-fairness.md) Per-tenant fairness and back-pressure (G3.6)

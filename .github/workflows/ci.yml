@@ -30,6 +30,9 @@ jobs:
           distribution: temurin
           java-version: '21'
       - uses: gradle/actions/setup-gradle@v4
+      # G3.5: explicit gate so a breaking Avro schema change fails with a clear step name
+      - name: Event schema compatibility
+        run: ./gradlew :common:test --tests "*SchemaCompatibilityTest" --no-daemon
       # build = compile + unit tests + jacoco coverage gate (check)
       - run: ./gradlew build --no-daemon
       - name: Upload test reports

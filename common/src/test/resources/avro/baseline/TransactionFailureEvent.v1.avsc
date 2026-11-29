@@ -1,0 +1,19 @@
+{
+  "type": "record",
+  "name": "TransactionFailureEvent",
+  "namespace": "io.reconguard.common.avro",
+  "doc": "Failure contract engine -> AI worker (G3.5). Mirrors io.reconguard.common.event.TransactionFailureEvent. Add fields only with a default.",
+  "fields": [
+    {"name": "transactionId", "type": "string"},
+    {"name": "tenantId", "type": "string"},
+    {"name": "orderId", "type": "string"},
+    {"name": "amount", "type": "string", "doc": "Decimal as a plain string"},
+    {"name": "currency", "type": "string"},
+    {"name": "status", "type": "string"},
+    {"name": "failureReason", "type": ["null", "string"], "default": null},
+    {"name": "eventTimestamp", "type": ["null", {"type": "long", "logicalType": "timestamp-micros"}], "default": null},
+    {"name": "gateway", "type": ["null", "string"], "default": null},
+    {"name": "errorCode", "type": ["null", "string"], "default": null},
+    {"name": "region", "type": ["null", "string"], "default": null}
+  ]
+}

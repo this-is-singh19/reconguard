@@ -52,6 +52,23 @@ services:
       KAFKA_LOG_DIRS: '/tmp/kraft-combined-logs'
       CLUSTER_ID: 'MkU3OEVBNTcwNTJENDM2Qk'
 
+  # G3.5: Confluent Schema Registry. Not started by default: `docker compose --profile schema-registry up -d`.
+  # Schemas live in common/src/main/resources/avro; the apps still send JSON until the Avro serializers are wired (ADR 0038).
+  schema-registry:
+    image: 'confluentinc/cp-schema-registry:7.6.0'
+    container_name: reconguard-schema-registry
+    profiles: ['schema-registry']
+    depends_on:
+      - kafka
+    ports:
+      - '127.0.0.1:8085:8081'
+    environment:
+      SCHEMA_REGISTRY_HOST_NAME: schema-registry
+      SCHEMA_REGISTRY_KAFKASTORE_BOOTSTRAP_SERVERS: 'kafka:29092'
+      SCHEMA_REGISTRY_LISTENERS: 'http://0.0.0.0:8081'
+      # BACKWARD: new schema can read old data (matches the SchemaCompatibilityTest gate)
+      SCHEMA_REGISTRY_SCHEMA_COMPATIBILITY_LEVEL: BACKWARD
+
   ollama:
     image: 'ollama/ollama:0.5.7'
     container_name: reconguard-ollama

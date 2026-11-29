@@ -1,0 +1,26 @@
+{
+  "type": "record",
+  "name": "TransactionEvent",
+  "namespace": "io.reconguard.common.avro",
+  "doc": "Canonical transaction leg (G3.5). Mirrors io.reconguard.common.model.TransactionEvent. Evolution: add fields only with a default; never remove or retype a field (BACKWARD compatible).",
+  "fields": [
+    {"name": "transactionId", "type": "string"},
+    {"name": "tenantId", "type": "string"},
+    {"name": "orderId", "type": "string"},
+    {"name": "monetaryAmount", "type": {
+      "type": "record", "name": "MonetaryAmount",
+      "fields": [
+        {"name": "value", "type": "string", "doc": "Decimal as a plain string, e.g. 10.25"},
+        {"name": "currency", "type": "string"}
+      ]}},
+    {"name": "type", "type": {
+      "type": "enum", "name": "TransactionEventType",
+      "symbols": ["ORDER", "PAYMENT", "REFUND", "CHARGEBACK", "FEE", "SETTLEMENT"]}},
+    {"name": "timestamp", "type": {"type": "long", "logicalType": "timestamp-micros"}},
+    {"name": "gateway", "type": ["null", "string"], "default": null},
+    {"name": "errorCode", "type": ["null", "string"], "default": null},
+    {"name": "region", "type": ["null", "string"], "default": null},
+    {"name": "messageId", "type": ["null", "string"], "default": null},
+    {"name": "correlationKey", "type": ["null", "string"], "default": null}
+  ]
+}

@@ -98,6 +98,11 @@ logging:
 
 # Custom Application Configs for Topics
 reconguard:
+  # G3.6 per-tenant fairness: max records of one tenant processed at once (listener threads: reconguard.kafka.consumer-concurrency)
+  fairness:
+    max-inflight-per-tenant: 2
+    acquire-timeout: 2s
+    # tenant-overrides: {big-tenant: 4}
   topics:
     raw-transactions: reconguard.transactions.raw
     failed-transactions: reconguard.transactions.failures
@@ -108,6 +113,7 @@ reconguard:
     raw-partitions: 12
     failure-partitions: 6
     dlq-partitions: 12   # G3.2: retry topics keep the source partition, so the DLQ must have as many partitions as raw
+    consumer-concurrency: 4   # G3.6: listener threads per container (the per-tenant cap needs more than one)
 
   # PC.3: window lifecycle of unmatched legs (bound by WindowProperties)
   window:
