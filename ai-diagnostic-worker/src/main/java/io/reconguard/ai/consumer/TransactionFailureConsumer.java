@@ -12,6 +12,7 @@ import io.reconguard.ai.resilience.ResilientEmbedder;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import io.reconguard.ai.service.EmbeddingService;
 import io.reconguard.ai.service.ResolutionSuggestionBuilder;
+import io.reconguard.ai.service.RuleBasedClassifier;
 import io.reconguard.ai.service.VectorSimilaritySearchService;
 import io.reconguard.common.event.TransactionFailureEvent;
 import io.reconguard.common.logging.TransactionMdc;
@@ -41,6 +42,14 @@ public class TransactionFailureConsumer {
     private final ObjectMapper objectMapper;
 
     private static final int TOP_K_MATCHES = 3;
+
+    /** G4.1 stage 1; absent in unit tests that construct the consumer directly. */
+    private RuleBasedClassifier ruleClassifier;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    public void setRuleClassifier(RuleBasedClassifier ruleClassifier) {
+        this.ruleClassifier = ruleClassifier;
+    }
 
     /** Without resilience wiring: direct embedding call, no parking queue (unit tests). */
     public TransactionFailureConsumer(
@@ -132,6 +141,20 @@ public class TransactionFailureConsumer {
                 event.transactionId(), event.tenantId());
 
         try {
+            // 0. G4.1 stage 1: deterministic rules run before (and without) any embedding call.
+            java.util.Optional<RuleBasedClassifier.RuleResult> rule =
+                    ruleClassifier == null ? java.util.Optional.empty() : ruleClassifier.classify(event);
+            if (rule.isPresent()) {
+                ResolutionSuggestion ruled = suggestionBuilder.buildFromRule(event, rule.get());
+                failureRecords.findFailureId(event.tenantId(), event.transactionId()).ifPresent(ruled::setFailureId);
+                suggestionRepository.save(ruled);
+                metrics.incrementFailuresProcessed(event.tenantId(), "success");
+                metrics.incrementSuggestionOutcome(event.tenantId(), ruled.getStatus(), rule.get().category());
+                metrics.incrementClassifier(event.tenantId(), "RULE");
+                log.info("Rule {} classified TxID={} (no embedding computed)", rule.get().rule(), event.transactionId());
+                return true;
+            }
+
             // 1. Build structured failure context prompt
             String failureContext = failureContextBuilder.buildFailureContext(event);
             log.debug("Built failure context prompt:\n{}", failureContext);
@@ -152,8 +175,12 @@ public class TransactionFailureConsumer {
                     event.tenantId(), event.transactionId(), embedding);
 
             // 3. Perform pgvector HNSW similarity search
-            List<VectorMatchProjection> topMatches = vectorSearchService.searchSimilarIssues(
-                    embedding, TOP_K_MATCHES, event.tenantId());
+            boolean hasPins = (event.gateway() != null && !event.gateway().isBlank())
+                    || (event.errorCode() != null && !event.errorCode().isBlank());
+            List<VectorMatchProjection> topMatches = hasPins
+                    ? vectorSearchService.searchSimilarIssues(embedding, TOP_K_MATCHES, event.tenantId(),
+                            event.gateway(), event.errorCode())
+                    : vectorSearchService.searchSimilarIssues(embedding, TOP_K_MATCHES, event.tenantId());
 
             // 4. Apply multi-tier threshold classification
             ResolutionSuggestion suggestion = suggestionBuilder.buildSuggestion(event, topMatches);
@@ -174,6 +201,7 @@ public class TransactionFailureConsumer {
                     event.tenantId(),
                     suggestion.getStatus(),
                     matchedCategory(suggestion, topMatches));
+            metrics.incrementClassifier(event.tenantId(), suggestion.getClassifier());
 
             log.info("Successfully persisted AI diagnosis suggestion ID={} for TxID={} with Status={}",
                     suggestion.getSuggestionId(), event.transactionId(), suggestion.getStatus());

@@ -25,9 +25,10 @@ public class FailureRecordRepository {
     /** Stores the context embedding on the failure row and returns its id, or empty if no row exists yet. */
     public Optional<UUID> attachEmbedding(String tenantId, String transactionId, float[] embedding) {
         if (embedding != null && embedding.length > 0) {
-            jdbc.update("UPDATE reconciliation_failures SET context_embedding = CAST(? AS vector) "
+            jdbc.update("UPDATE reconciliation_failures SET context_embedding = CAST(? AS vector), context_version = ? "
                             + "WHERE tenant_id = ? AND transaction_id = ?",
-                    Arrays.toString(embedding), tenantId, transactionId);
+                    Arrays.toString(embedding), io.reconguard.ai.builder.FailureContextBuilder.CONTEXT_VERSION,
+                    tenantId, transactionId);
         }
         return findId(tenantId, transactionId);
     }
@@ -36,6 +37,11 @@ public class FailureRecordRepository {
     public int markResolved(String tenantId, String transactionId) {
         return jdbc.update("UPDATE reconciliation_failures SET resolved = TRUE WHERE tenant_id = ? AND transaction_id = ?",
                 tenantId, transactionId);
+    }
+
+    /** Id of the engine-written failure row, if it exists (used by the rule path, which computes no embedding). */
+    public Optional<UUID> findFailureId(String tenantId, String transactionId) {
+        return findId(tenantId, transactionId);
     }
 
     private Optional<UUID> findId(String tenantId, String transactionId) {
