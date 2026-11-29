@@ -41,6 +41,10 @@ public class KafkaConsumerConfig {
     /** Retries after the first delivery attempt (so 4 deliveries in total). G3.2: now applies to the DLQ listener factory only; the raw listener uses @RetryableTopic. */
     static final int MAX_RETRIES = 3;
 
+    /** G3.6: listener threads per container. Needs more than 1 for the per-tenant in-flight cap to matter. */
+    @org.springframework.beans.factory.annotation.Value("${reconguard.kafka.consumer-concurrency:4}")
+    private int consumerConcurrency = 4;
+
     private static final String TRUSTED_PACKAGE = "io.reconguard.common.model";
 
     @Bean
@@ -69,6 +73,7 @@ public class KafkaConsumerConfig {
         ConcurrentKafkaListenerContainerFactory<String, TransactionEvent> factory =
                 new ConcurrentKafkaListenerContainerFactory<>();
         factory.setConsumerFactory(transactionEventConsumerFactory);
+        factory.setConcurrency(consumerConcurrency);
 
         // Offsets are committed per record, only after the listener returns without throwing
         factory.getContainerProperties().setAckMode(ContainerProperties.AckMode.RECORD);

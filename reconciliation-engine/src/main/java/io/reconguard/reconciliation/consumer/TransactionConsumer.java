@@ -4,6 +4,7 @@ import io.reconguard.common.logging.TransactionMdc;
 import io.reconguard.common.model.TransactionEvent;
 import io.reconguard.common.multitenancy.TenantContext;
 import io.reconguard.reconciliation.config.KafkaConsumerConfig;
+import io.reconguard.reconciliation.fairness.TenantConcurrencyLimiter;
 import io.reconguard.reconciliation.idempotency.IdempotencyGuard;
 import io.reconguard.reconciliation.repository.TransactionRepository;
 import io.reconguard.reconciliation.service.MatchingEngineService;
@@ -25,6 +26,8 @@ public class TransactionConsumer {
     private final IdempotencyGuard idempotencyGuard;
     private final TransactionRepository transactionRepository;
     private final TenantProvisioner tenantProvisioner;
+    /** G3.6: optional (absent in plain unit tests): per-tenant in-flight cap. */
+    private TenantConcurrencyLimiter limiter;
 
     public TransactionConsumer(MatchingEngineService matchingEngineService,
                                IdempotencyGuard idempotencyGuard,
@@ -41,6 +44,11 @@ public class TransactionConsumer {
      * then {@code -retry-16000}, and finally to {@code <raw>.DLQ} (the existing shared DLQ, read by
      * {@link DeadLetterConsumer}). The partition is never blocked by a back-off sleep. Data errors skip the retries.
      */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    public void setLimiter(TenantConcurrencyLimiter limiter) {
+        this.limiter = limiter;
+    }
+
     @RetryableTopic(
             attempts = "4",
             backoff = @Backoff(delay = 1000, multiplier = 4.0, maxDelay = 16000),
@@ -63,7 +71,13 @@ public class TransactionConsumer {
         // MDC ids are removed on scope exit, including when the listener throws.
         try (TransactionMdc ignored = TransactionMdc.open(
                 event.tenantId(), event.orderId(), event.transactionId(), correlationHeader, traceparentHeader)) {
-            process(event);
+            if (limiter == null) {
+                process(event);
+            } else {
+                try (TenantConcurrencyLimiter.Permit ignoredPermit = limiter.acquire(event.tenantId())) {
+                    process(event);
+                }
+            }
         }
     }
 
