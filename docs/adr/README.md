@@ -34,3 +34,4 @@ Format: Status / Context / Decision / Consequences. Status values:
 - [0027](0027-multi-tenancy-deployment-model.md) Shared worker pool by default (G1.8)
 - [0028](0028-transactional-outbox.md) Transactional outbox, polling relay (G2.1)
 - [0029](0029-money-type-and-fx-as-of-event-time.md) Money type, FX as of event time (G2.2)
+- [0030](0030-per-tenant-config.md) Per-tenant rules in tenants.config (G2.3)

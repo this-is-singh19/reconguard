@@ -66,7 +66,7 @@ class MatchingLifecycleTest {
     @Test
     @DisplayName("G1.2: an unmatched leg expires at now + the gateway SLA, not a fixed window")
     void legExpiryUsesGatewaySla() {
-        when(kit.sla.slaFor(TENANT, "sepa")).thenReturn(Duration.ofHours(48));
+        when(kit.sla.slaFor(eq(TENANT), eq("sepa"), any())).thenReturn(Duration.ofHours(48));
         TransactionEvent incoming = new TransactionEvent("tx-1", TENANT, ORDER,
                 ev("x", TransactionEventType.ORDER, "10.00", T0).monetaryAmount(), TransactionEventType.ORDER, T0,
                 "sepa", null, null);

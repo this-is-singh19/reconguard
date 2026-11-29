@@ -23,8 +23,22 @@ public class LegSlaResolver {
     }
 
     public Duration slaFor(String tenantId, String gateway) {
+        return slaFor(tenantId, gateway, null);
+    }
+
+    /**
+     * G2.3: precedence is the tenant config's per-gateway SLA, then the gateway_profiles row (G1.2), then the
+     * default window.
+     */
+    public Duration slaFor(String tenantId, String gateway, io.reconguard.reconciliation.tenant.config.TenantConfig config) {
         if (gateway == null || gateway.isBlank()) {
             return defaultSla;
+        }
+        if (config != null) {
+            Long seconds = config.gatewaySlaSeconds().get(gateway);
+            if (seconds != null && seconds > 0) {
+                return Duration.ofSeconds(seconds);
+            }
         }
         return profiles.findById(new GatewayProfile.Key(tenantId, gateway))
                 .filter(p -> p.getSlaSeconds() > 0)
