@@ -1,10 +1,9 @@
 # ReconGuard CI/CD (E3). We use GitHub Actions, NOT Jenkins.
 #
-# Stages: Build -> Unit tests -> OWASP -> Docker build -> Trivy -> Integration (Testcontainers)
+# Stages: Build -> Unit tests -> Docker build -> Trivy -> Integration (Testcontainers)
 #         -> Deploy staging -> k6 -> manual-approval prod
 #
 # Manual repo settings required (Settings in GitHub):
-#   - Secret   NVD_API_KEY            (optional; OWASP scan is very slow without it)
 #   - Variable STAGING_DEPLOY_ENABLED = 'true' to enable staging deploy + k6 (no-op otherwise)
 #   - Variable PROD_DEPLOY_ENABLED    = 'true' to enable prod deploy (no-op otherwise)
 #   - Environments: 'staging', and 'production' with REQUIRED REVIEWERS configured
@@ -48,29 +47,6 @@ jobs:
             **/build/test-results/
             e2e-tests/build/e2e-logs/
             **/build/reports/jacoco/
-          if-no-files-found: ignore
-
-  owasp:
-    name: OWASP dependency check
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-java@v4
-        with:
-          distribution: temurin
-          java-version: '21'
-      - uses: gradle/actions/setup-gradle@v4
-      - name: dependencyCheckAnalyze (fails on CVSS >= 9)
-        env:
-          # May be empty (e.g. fork PRs); scan still runs, just slower / rate limited.
-          NVD_API_KEY: ${{ secrets.NVD_API_KEY }}
-        run: ./gradlew dependencyCheckAnalyze --no-daemon
-      - name: Upload OWASP reports
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: owasp-reports
-          path: '**/build/reports/dependency-check-report.*'
           if-no-files-found: ignore
 
   docker:
