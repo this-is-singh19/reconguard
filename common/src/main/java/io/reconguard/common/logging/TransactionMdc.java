@@ -33,12 +33,22 @@ public final class TransactionMdc implements AutoCloseable {
     /** As {@link #open(String, String, String)} plus correlationId / traceparent copied from Kafka header bytes (null = absent). */
     public static TransactionMdc open(String tenantId, String orderId, String transactionId,
                                       byte[] correlationHeader, byte[] traceparentHeader) {
+        return open(tenantId, orderId, transactionId, headerValue(correlationHeader), headerValue(traceparentHeader));
+    }
+
+    /** As {@link #open(String, String, String)} plus correlationId / traceparent header values (null or blank = absent). */
+    public static TransactionMdc open(String tenantId, String orderId, String transactionId,
+                                      String correlationHeader, String traceparentHeader) {
         TransactionMdc mdc = open(tenantId, orderId, transactionId);
-        put(CORRELATION_ID, headerValue(correlationHeader));
-        String traceparent = headerValue(traceparentHeader);
+        put(CORRELATION_ID, blankToNull(correlationHeader));
+        String traceparent = blankToNull(traceparentHeader);
         put(TRACEPARENT, traceparent);
         put(TRACE_ID, traceIdOf(traceparent));
         return mdc;
+    }
+
+    private static String blankToNull(String s) {
+        return s == null || s.isBlank() ? null : s;
     }
 
     /** UTF-8 header bytes to string; null when absent or blank. */

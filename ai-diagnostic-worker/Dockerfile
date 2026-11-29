@@ -1,7 +1,7 @@
 # syntax=docker/dockerfile:1
 # Build context: repo root. Build: docker build -f ai-diagnostic-worker/Dockerfile -t reconguard/ai-worker:dev .
 
-FROM eclipse-temurin:21-jdk AS build
+FROM gradle:8.14.4-jdk21 AS build
 WORKDIR /workspace
 COPY gradlew ./
 COPY gradle/ ./gradle/
@@ -12,7 +12,7 @@ COPY ingestion-service/build.gradle ingestion-service/build.gradle
 COPY reconciliation-engine/build.gradle reconciliation-engine/build.gradle
 RUN mkdir -p e2e-tests && chmod +x gradlew
 RUN --mount=type=cache,target=/root/.gradle \
-    ./gradlew :ai-diagnostic-worker:bootJar -x test --no-daemon \
+    gradle :ai-diagnostic-worker:bootJar -x test --no-daemon \
  && cp "$(ls ai-diagnostic-worker/build/libs/*.jar | grep -v -- '-plain.jar')" /workspace/app.jar \
  && cd /workspace && java -Djarmode=layertools -jar app.jar extract --destination /workspace/extracted
 

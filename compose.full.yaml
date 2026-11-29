@@ -84,6 +84,7 @@ services:
       - '8080:8080'
     environment:
       <<: *app-env
+      RECONGUARD_JWT_SECRET: ${RECONGUARD_JWT_SECRET:?set RECONGUARD_JWT_SECRET (>=32 bytes) for the management API}
     depends_on: *app-depends
     healthcheck:
       test: ["CMD-SHELL", "curl -fsS http://localhost:8080/actuator/health || wget -qO- http://localhost:8080/actuator/health"]
@@ -126,3 +127,12 @@ services:
     depends_on:
       kafka:
         condition: service_healthy
+
+  # Prometheus scrapes the apps by compose service name (default config targets host.docker.internal)
+  prometheus:
+    volumes:
+      - ./monitoring/prometheus/prometheus.full.yml:/etc/prometheus/prometheus.yml:ro
+    depends_on:
+      - ingestion-service
+      - reconciliation-engine
+      - ai-diagnostic-worker

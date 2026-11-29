@@ -2,7 +2,7 @@
 # Build context: repo root. Build: docker build -f reconciliation-engine/Dockerfile -t reconguard/engine:dev .
 # The engine depends on :ai-diagnostic-worker, so that module's sources are copied too.
 
-FROM eclipse-temurin:21-jdk AS build
+FROM gradle:8.14.4-jdk21 AS build
 WORKDIR /workspace
 COPY gradlew ./
 COPY gradle/ ./gradle/
@@ -13,7 +13,7 @@ COPY ai-diagnostic-worker/ ai-diagnostic-worker/
 COPY ingestion-service/build.gradle ingestion-service/build.gradle
 RUN mkdir -p e2e-tests && chmod +x gradlew
 RUN --mount=type=cache,target=/root/.gradle \
-    ./gradlew :reconciliation-engine:bootJar -x test --no-daemon \
+    gradle :reconciliation-engine:bootJar -x test --no-daemon \
  && cp "$(ls reconciliation-engine/build/libs/*.jar | grep -v -- '-plain.jar')" /workspace/app.jar \
  && cd /workspace && java -Djarmode=layertools -jar app.jar extract --destination /workspace/extracted
 

@@ -5,7 +5,8 @@ import exec from 'k6/execution';
 
 // Config (env). WEBHOOK_SECRET is required.
 const BASE_URL = __ENV.BASE_URL || 'http://localhost:8081';
-const TENANT_ID = __ENV.TENANT_ID || 'tenant-load';
+// 'default' is the only tenant with a webhook secret in compose.full.yaml (RECONGUARD_WEBHOOK_SECRETS_DEFAULT)
+const TENANT_ID = __ENV.TENANT_ID || 'default';
 const WEBHOOK_SECRET = __ENV.WEBHOOK_SECRET;
 const RATE = parseInt(__ENV.RATE || '1000', 10);
 const DURATION = __ENV.DURATION || '5m';
@@ -51,12 +52,15 @@ export default function () {
     timestamp: new Date().toISOString(), // both legs sent ~1ms apart, well inside the 120s window
   });
 
+  // k6's Hasher.update() does not return the hasher, so keep a reference and digest separately.
+  const hasher = createHMAC('sha256', WEBHOOK_SECRET);
+  hasher.update(body);
   const res = http.post(`${BASE_URL}/api/v1/webhooks/transactions`, body, {
     headers: {
       'Content-Type': 'application/json',
       'X-Tenant-Id': TENANT_ID,
       'X-Idempotency-Key': `idem-${RUN_ID}-${i}`,
-      'X-Signature': createHMAC('sha256', WEBHOOK_SECRET).update(body).digest('hex'),
+      'X-Signature': hasher.digest('hex'),
     },
   });
 
