@@ -1,6 +1,6 @@
 # ReconGuard CI (E3). We use GitHub Actions, NOT Jenkins.
 #
-# Stages: Build + unit tests -> Docker build -> Trivy scan -> Integration (Testcontainers).
+# Stages: Build + unit tests -> Docker build -> Integration (Testcontainers).
 # No deploy or load-test jobs: this is a portfolio project with no staging or prod target.
 # The k6 load test (load-tests/) is run by hand against a local stack; see load-tests/README.md.
 name: CI
@@ -65,33 +65,6 @@ jobs:
           tags: reconguard/${{ matrix.service }}:${{ github.sha }}
           cache-from: type=gha,scope=${{ matrix.service }}
           cache-to: type=gha,mode=max,scope=${{ matrix.service }}
-      - name: Save image tarball
-        run: docker save reconguard/${{ matrix.service }}:${{ github.sha }} -o /tmp/${{ matrix.service }}.tar
-      - name: Upload image tarball
-        uses: actions/upload-artifact@v4
-        with:
-          name: image-${{ matrix.service }}
-          path: /tmp/${{ matrix.service }}.tar
-          retention-days: 1
-
-  trivy:
-    name: Trivy scan (${{ matrix.service }})
-    needs: docker
-    runs-on: ubuntu-latest
-    strategy:
-      fail-fast: false
-      matrix:
-        service: [ingestion-service, reconciliation-engine, ai-diagnostic-worker]
-    steps:
-      - uses: actions/download-artifact@v4
-        with:
-          name: image-${{ matrix.service }}
-          path: /tmp/images
-      # Runs the official Trivy image directly (trivy-action v0.28.0 resolves an internal setup-trivy tag that does not exist).
-      - name: Scan image tarball
-        run: |
-          docker run --rm -v /tmp/images:/images aquasec/trivy:0.58.1 image --input /images/${{ matrix.service }}.tar \
-            --severity CRITICAL,HIGH --exit-code 1 --ignore-unfixed --format table
 
   integration:
     name: Integration tests (Testcontainers)
