@@ -46,6 +46,7 @@ jobs:
           path: |
             **/build/reports/tests/
             **/build/test-results/
+            e2e-tests/build/e2e-logs/
             **/build/reports/jacoco/
           if-no-files-found: ignore
 

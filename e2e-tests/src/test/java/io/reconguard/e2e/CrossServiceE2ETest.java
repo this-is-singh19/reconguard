@@ -171,7 +171,7 @@ class CrossServiceE2ETest {
     @Test
     @DisplayName("Unmatched leg with a near-identical known issue ends FAILED then AUTO_RESOLVED")
     void autoResolved() throws Exception {
-        String tx = unmatchedLegThatExpires("e2e-SCENARIO_95-");
+        String tx = unmatchedLegThatExpires("e2e-", "42.00");
 
         await().atMost(Duration.ofSeconds(90)).untilAsserted(() ->
                 assertThat(text("SELECT status FROM resolution_suggestions WHERE tenant_id = ? AND transaction_id = ?", TENANT, tx))
@@ -184,7 +184,7 @@ class CrossServiceE2ETest {
     @Test
     @DisplayName("Unmatched leg with no similar known issue ends FAILED then NEEDS_REVIEW")
     void needsReview() throws Exception {
-        String tx = unmatchedLegThatExpires("e2e-SCENARIO_10-");
+        String tx = unmatchedLegThatExpires("e2e-", "5000.00");
 
         await().atMost(Duration.ofSeconds(90)).untilAsserted(() ->
                 assertThat(text("SELECT status FROM resolution_suggestions WHERE tenant_id = ? AND transaction_id = ?", TENANT, tx))
@@ -196,12 +196,12 @@ class CrossServiceE2ETest {
 
     /**
      * Sends one ORDER leg that never gets a payment, then ages it past the 5-minute window (the sweeper itself
-     * runs every 2s here). The order id carries the SCENARIO marker, which reaches the embedding text.
+     * runs every 2s here). The amount selects the embedding band (see FakeOllama); order ids are not embedded (D9).
      */
-    private String unmatchedLegThatExpires(String orderPrefix) throws Exception {
+    private String unmatchedLegThatExpires(String orderPrefix, String amount) throws Exception {
         String order = orderPrefix + shortId();
         String tx = "tx-" + shortId();
-        assertThat(webhook(tx, order, "ORDER", "42.00")).isEqualTo(202);
+        assertThat(webhook(tx, order, "ORDER", amount)).isEqualTo(202);
 
         await().atMost(Duration.ofSeconds(60)).untilAsserted(() ->
                 assertThat(text("SELECT status FROM transactions WHERE transaction_id = ?", tx)).isEqualTo("UNRESOLVED"));
@@ -218,8 +218,7 @@ class CrossServiceE2ETest {
         String body = """
                 {"transactionId":"%s","tenantId":"%s","orderId":"%s",
                  "monetaryAmount":{"value":%s,"currency":"USD"},
-                 "type":"%s","timestamp":"%s","errorCode":"%s"}""".formatted(tx, TENANT, order, amount, type, Instant.now(), order);
-        // D9: order IDs are no longer embedded; errorCode is, so the SCENARIO marker travels there.
+                 "type":"%s","timestamp":"%s"}""".formatted(tx, TENANT, order, amount, type, Instant.now());
         HttpRequest req = HttpRequest.newBuilder(URI.create("http://localhost:" + ingestionPort + "/api/v1/webhooks/transactions"))
                 .header("Content-Type", "application/json")
                 .header("X-Tenant-Id", TENANT)

@@ -12,8 +12,9 @@ import java.util.List;
 
 /**
  * Stand-in for Ollama's /api/embed so the AI worker runs unmodified with deterministic vectors.
- * Text containing SCENARIO_nn embeds at cosine nn/100 against e0; any other text embeds to a one-hot
- * axis in 1..766 (orthogonal to e0). The test pins one known issue to e0, so SCENARIO_95 matches it at 0.95.
+ * Failure text in the 10-100 amount band embeds at cosine 0.95 against e0; any other text embeds to a
+ * one-hot axis in 1..766 (orthogonal to e0). The test pins one known issue to e0, so the band matches it at 0.95.
+ * Order IDs are not embedded (FailureContextBuilder redaction, D9), so the amount band is the signal.
  */
 final class FakeOllama implements AutoCloseable {
 
@@ -69,9 +70,8 @@ final class FakeOllama implements AutoCloseable {
 
     static float[] embed(String text) {
         float[] v = new float[DIM];
-        int at = text.indexOf("SCENARIO_");
-        if (at >= 0) {
-            double cos = Integer.parseInt(text.substring(at + 9, at + 11)) / 100.0;
+        if (text.contains("Amount Band: 10-100")) {
+            double cos = 0.95;
             v[0] = (float) cos;
             v[RESERVED_AXIS] = (float) Math.sqrt(1 - cos * cos);
         } else {
