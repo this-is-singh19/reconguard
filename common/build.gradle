@@ -29,6 +29,8 @@ dependencies {
     annotationProcessor 'org.projectlombok:lombok'
 
     testImplementation 'org.springframework.boot:spring-boot-starter-test'
+    // G3.5: schema compatibility checks only; the Avro serializers are not wired (ADR 0038)
+    testImplementation 'org.apache.avro:avro:1.12.0'
     testImplementation 'ch.qos.logback:logback-classic'
     testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
 }
