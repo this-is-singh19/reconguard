@@ -42,10 +42,10 @@ public class TransactionProducer {
     /**
      * Publishes a normalized event and waits for the broker's ack (A4.4). Throws {@link EventPublishException} if the
      * broker does not acknowledge, so the caller can release the idempotency key and answer 503.
-     * Key is {@code tenantId:orderId} (A3.4, A4.8); the tenant also travels in the {@code X-Tenant-Id} header.
+     * Key is {@code tenantId:correlationKey} (G1.1; the key defaults to orderId) (A3.4, A4.8); the tenant also travels in the {@code X-Tenant-Id} header.
      */
     public void sendTransactionEvent(TransactionEvent event) {
-        String messageKey = event.tenantId() + ":" + event.orderId();
+        String messageKey = event.tenantId() + ":" + event.effectiveCorrelationKey();
         // MdcFilter put the request's X-Correlation-Id (or a generated UUID) in the MDC; generate if called outside a request.
         String correlationId = MDC.get(TransactionMdc.CORRELATION_ID);
         if (correlationId == null || correlationId.isBlank()) {

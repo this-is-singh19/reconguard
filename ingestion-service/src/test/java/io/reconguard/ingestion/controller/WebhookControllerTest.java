@@ -129,6 +129,24 @@ class WebhookControllerTest {
     }
 
     @Test
+    @DisplayName("G1.4: the published event carries a messageId derived from the idempotency key and transaction id")
+    void shouldStampMessageId() throws Exception {
+        when(valueOperations.setIfAbsent(eq(REDIS_KEY), eq("IN_PROGRESS"), any(Duration.class)))
+                .thenReturn(Boolean.TRUE);
+        when(normalizationService.normalize(any(TransactionEvent.class))).thenReturn(rawEvent());
+
+        mockMvc.perform(post("/api/v1/webhooks/transactions")
+                        .header("X-Idempotency-Key", "key-abc-123")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(PAYLOAD))
+                .andExpect(status().isAccepted());
+
+        org.mockito.ArgumentCaptor<TransactionEvent> captor = org.mockito.ArgumentCaptor.forClass(TransactionEvent.class);
+        verify(transactionProducer).sendTransactionEvent(captor.capture());
+        org.junit.jupiter.api.Assertions.assertEquals("key-abc-123:tx-100", captor.getValue().messageId());
+    }
+
+    @Test
     @DisplayName("Should replay the original cached response for a duplicate and skip publishing")
     void shouldReplayOriginalResponseForDuplicate() throws Exception {
         String cached = "{\"status\":\"ACCEPTED\",\"transactionId\":\"tx-100\","

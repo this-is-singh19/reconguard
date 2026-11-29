@@ -116,6 +116,9 @@ public class WebhookController {
         try {
             // 1. Clean data and bind client tenant variables (rejects a body/header tenant mismatch, A4.2)
             normalized = normalizer.get();
+            // G1.4: unique per delivery. Scoped by transactionId so a reused client key after the Redis TTL
+            // never makes the engine drop a different transaction.
+            normalized = normalized.withMessageId(idempotencyKey + ":" + normalized.transactionId());
 
             // 2. Publish and wait for the broker ack (A4.4)
             transactionProducer.sendTransactionEvent(normalized);

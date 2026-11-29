@@ -53,4 +53,22 @@ class TransactionProducerHeadersTest {
         assertEquals("corr-1", new String(rec.headers().lastHeader(TransactionMdc.CORRELATION_HEADER).value(),
                 StandardCharsets.UTF_8));
     }
+
+    @SuppressWarnings("unchecked")
+    @Test
+    void keyUsesCorrelationKeyWhenPresent() {
+        KafkaTemplate<String, TransactionEvent> template = mock(KafkaTemplate.class);
+        SendResult<String, TransactionEvent> result = new SendResult<>(null,
+                new RecordMetadata(new TopicPartition("t", 0), 0, 0, 0, 0, 0));
+        when(template.send(any(ProducerRecord.class))).thenReturn(CompletableFuture.completedFuture(result));
+
+        TransactionEvent event = new TransactionEvent("tx-1", "tenant-a", "ord-1",
+                new MonetaryAmount(new BigDecimal("1.00"), "USD"), TransactionEventType.PAYMENT, Instant.now())
+                .withCorrelationKey("corr-9");
+        new TransactionProducer(template).sendTransactionEvent(event);
+
+        ArgumentCaptor<ProducerRecord<String, TransactionEvent>> captor = ArgumentCaptor.forClass(ProducerRecord.class);
+        verify(template).send(captor.capture());
+        assertEquals("tenant-a:corr-9", captor.getValue().key());
+    }
 }

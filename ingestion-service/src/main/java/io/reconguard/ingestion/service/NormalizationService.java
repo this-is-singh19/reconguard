@@ -50,7 +50,9 @@ public class NormalizationService {
                 normalizedTimestamp,
                 trimToNull(rawEvent.gateway()),
                 trimToNull(rawEvent.errorCode()),
-                trimToNull(rawEvent.region())
+                trimToNull(rawEvent.region()),
+                null, // messageId is stamped by the controller from the idempotency key (G1.4)
+                trimToNull(rawEvent.correlationKey())
         );
 
         log.info("Successfully normalized transaction event: ID={}, Tenant={}",
