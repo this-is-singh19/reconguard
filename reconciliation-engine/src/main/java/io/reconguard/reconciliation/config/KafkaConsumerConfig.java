@@ -36,9 +36,9 @@ public class KafkaConsumerConfig {
     public static final String TRANSACTION_EVENT_LISTENER_FACTORY = "transactionEventKafkaListenerContainerFactory";
 
     /** Dead-letter topic for the raw transactions topic. The DLQ listener subscribes to this name. */
-    static final String DLQ_SUFFIX = ".DLQ";
+    public static final String DLQ_SUFFIX = ".DLQ";
 
-    /** Retries after the first delivery attempt (so 4 deliveries in total). */
+    /** Retries after the first delivery attempt (so 4 deliveries in total). G3.2: now applies to the DLQ listener factory only; the raw listener uses @RetryableTopic. */
     static final int MAX_RETRIES = 3;
 
     private static final String TRUSTED_PACKAGE = "io.reconguard.common.model";

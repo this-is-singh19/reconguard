@@ -107,7 +107,7 @@ reconguard:
     dlq-group-id: reconguard-dlq-group
     raw-partitions: 12
     failure-partitions: 6
-    dlq-partitions: 6
+    dlq-partitions: 12   # G3.2: retry topics keep the source partition, so the DLQ must have as many partitions as raw
 
   # PC.3: window lifecycle of unmatched legs (bound by WindowProperties)
   window:

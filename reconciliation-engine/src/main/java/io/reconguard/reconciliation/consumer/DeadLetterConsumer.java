@@ -53,7 +53,7 @@ public class DeadLetterConsumer {
                 TenantContext.setTenantId(event.tenantId());
             }
             String originalTopicName =
-                    originalTopic != null ? new String(originalTopic) : "UNKNOWN";
+                    originalTopic != null ? sourceTopic(new String(originalTopic)) : "UNKNOWN";
 
             String failureReason =
                     exceptionMessage != null ? new String(exceptionMessage) : "UNKNOWN";
@@ -72,7 +72,7 @@ public class DeadLetterConsumer {
                     .tenantId(event != null ? event.tenantId() : null)
                     .orderId(event != null ? event.orderId() : null)
                     .transactionId(event != null ? event.transactionId() : null)
-                    .originalTopic(originalTopic != null ? new String(originalTopic) : null)
+                    .originalTopic(originalTopic != null ? sourceTopic(new String(originalTopic)) : null)
                     .dlqTopic(dlqTopic)
                     .failureReason(exceptionMessage != null ? new String(exceptionMessage) : null)
                     .receivedAt(Instant.now())
@@ -82,5 +82,10 @@ public class DeadLetterConsumer {
         } finally {
             TenantContext.clear();
         }
+    }
+
+    /** G3.2: a record that failed on a retry topic carries that topic as "original"; report the real source topic. */
+    static String sourceTopic(String topic) {
+        return topic.replaceFirst("-retry-\\d+$", "");
     }
 }
