@@ -205,4 +205,69 @@ class WebhookControllerTest {
 
         verify(transactionProducer, never()).sendTransactionEvent(any());
     }
+
+    @Test
+    @DisplayName("A4.3: Stripe endpoint publishes, idempotency keyed on Stripe event id when no header")
+    void stripeEndpointAccepts() throws Exception {
+        String key = "recon:ingest:idempotency:tenant-test:evt_1";
+        when(valueOperations.setIfAbsent(eq(key), eq("IN_PROGRESS"), any(Duration.class))).thenReturn(Boolean.TRUE);
+        when(normalizationService.normalize(any(io.reconguard.ingestion.dto.StripeWebhookPayload.class)))
+                .thenReturn(rawEvent());
+
+        mockMvc.perform(post("/api/v1/webhooks/stripe")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"id\":\"evt_1\",\"type\":\"payment_intent.succeeded\",\"data\":{\"object\":"
+                                + "{\"id\":\"pi_1\",\"amount\":5000,\"currency\":\"jpy\",\"created\":1785667200}}}"))
+                .andExpect(status().isAccepted())
+                .andExpect(jsonPath("$.status").value("ACCEPTED"));
+
+        verify(transactionProducer).sendTransactionEvent(any());
+    }
+
+    @Test
+    @DisplayName("A4.3: Stripe endpoint rejects payload without data.object with 400 problem+json")
+    void stripeEndpointRejectsIncompletePayload() throws Exception {
+        mockMvc.perform(post("/api/v1/webhooks/stripe")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"id\":\"evt_1\"}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(header().string("Content-Type", MediaType.APPLICATION_PROBLEM_JSON_VALUE));
+
+        verify(transactionProducer, never()).sendTransactionEvent(any());
+    }
+
+    @Test
+    @DisplayName("A4.3: generic gateway endpoint accepts a minor-unit payload")
+    void genericEndpointAccepts() throws Exception {
+        when(valueOperations.setIfAbsent(eq(REDIS_KEY), eq("IN_PROGRESS"), any(Duration.class))).thenReturn(Boolean.TRUE);
+        when(normalizationService.normalize(any(io.reconguard.ingestion.dto.GenericGatewayPayload.class)))
+                .thenReturn(rawEvent());
+
+        mockMvc.perform(post("/api/v1/webhooks/gateway")
+                        .header("X-Idempotency-Key", "key-abc-123")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"transactionId\":\"g1\",\"orderId\":\"o1\",\"amountMinor\":1000,"
+                                + "\"currency\":\"USD\",\"type\":\"PAYMENT\"}"))
+                .andExpect(status().isAccepted());
+
+        verify(transactionProducer).sendTransactionEvent(any());
+    }
+
+    @Test
+    @DisplayName("A4.3: generic gateway endpoint rejects invalid body and unknown currency")
+    void genericEndpointRejectsInvalid() throws Exception {
+        mockMvc.perform(post("/api/v1/webhooks/gateway")
+                        .header("X-Idempotency-Key", "k")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"transactionId\":\"g1\"}"))
+                .andExpect(status().isBadRequest());
+        mockMvc.perform(post("/api/v1/webhooks/gateway")
+                        .header("X-Idempotency-Key", "k")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"transactionId\":\"g1\",\"orderId\":\"o1\",\"amountMinor\":1000,"
+                                + "\"currency\":\"ZZZ\",\"type\":\"PAYMENT\"}"))
+                .andExpect(status().isBadRequest());
+
+        verify(transactionProducer, never()).sendTransactionEvent(any());
+    }
 }

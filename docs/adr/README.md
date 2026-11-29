@@ -18,3 +18,11 @@ Format: Status / Context / Decision / Consequences. Status values:
 | 0009 | Producer `enable.idempotence=true` | Accepted – implementation planned (A4.8) |
 | 0010 | Topic partition counts | Accepted – implementation planned (A3.15) |
 - [0011](0011-ingestion-dedup.md) Ingestion dedup on idempotency key only
+- [0014](0014-virtual-threads-blocking-mvc.md) Virtual threads with blocking MVC
+- [0015](0015-hnsw-over-ivfflat.md) HNSW over IVFFlat
+- [0016](0016-single-shared-topic.md) Shared topics, not per-tenant
+- [0017](0017-direct-publish-over-outbox.md) Direct publish now, outbox deferred (G2.1)
+- [0018](0018-embedding-dimension-768.md) Embedding dimension 768
+- [0019](0019-tenant-isolation-strategy.md) Tenant isolation strategy
+- [0020](0020-fx-out-of-scope.md) FX out of scope (A3.13)
+- [0021](0021-orders-arrive-via-webhook.md) Orders via webhook, no CDC (A4.9)

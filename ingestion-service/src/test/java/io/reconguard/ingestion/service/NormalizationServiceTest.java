@@ -90,4 +90,30 @@ class NormalizationServiceTest {
         assertEquals("USD", normalized.monetaryAmount().currency());
         assertEquals(TransactionEventType.PAYMENT, normalized.type());
     }
+
+    @Test
+    @DisplayName("A4.3: JPY Stripe amount is zero-decimal (no /100)")
+    void shouldKeepJpyAmountAsIs() {
+        var object = new StripeWebhookPayload.StripeObject("pi_jpy", 5000L, "jpy", 1785667200L, Map.of("order_id", "O-1"));
+        var payload = new StripeWebhookPayload("evt_1", "payment_intent.succeeded", new StripeWebhookPayload.StripeData(object));
+
+        TransactionEvent normalized = normalizationService.normalize(payload);
+
+        assertEquals(new BigDecimal("5000.0000"), normalized.monetaryAmount().value());
+        assertEquals("JPY", normalized.monetaryAmount().currency());
+    }
+
+    @Test
+    @DisplayName("A4.3: generic gateway payload minor -> major")
+    void shouldNormalizeGenericGatewayPayload() {
+        var payload = new io.reconguard.ingestion.dto.GenericGatewayPayload(
+                " g-1 ", "o-1", 12345L, "eur", TransactionEventType.ORDER, null);
+
+        TransactionEvent normalized = normalizationService.normalize(payload);
+
+        assertEquals("g-1", normalized.transactionId());
+        assertEquals(new BigDecimal("123.4500"), normalized.monetaryAmount().value());
+        assertEquals("EUR", normalized.monetaryAmount().currency());
+        assertEquals(TransactionEventType.ORDER, normalized.type());
+    }
 }

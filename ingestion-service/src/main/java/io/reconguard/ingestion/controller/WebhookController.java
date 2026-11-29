@@ -6,6 +6,8 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import io.micrometer.core.instrument.MeterRegistry;
 import io.reconguard.common.model.TransactionEvent;
 import io.reconguard.common.multitenancy.TenantContext;
+import io.reconguard.ingestion.dto.GenericGatewayPayload;
+import io.reconguard.ingestion.dto.StripeWebhookPayload;
 import io.reconguard.ingestion.producer.TransactionProducer;
 import io.reconguard.ingestion.service.NormalizationService;
 import jakarta.validation.Valid;
@@ -19,6 +21,7 @@ import org.springframework.web.bind.annotation.*;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.Map;
+import java.util.function.Supplier;
 
 @Slf4j
 @RestController
@@ -58,7 +61,39 @@ public class WebhookController {
     public ResponseEntity<Map<String, Object>> ingestTransaction(
             @RequestHeader("X-Idempotency-Key") String idempotencyKey,
             @Valid @RequestBody TransactionEvent event) {
+        return accept(idempotencyKey, event.transactionId(), () -> normalizationService.normalize(event));
+    }
 
+    /** Stripe webhook (amount in minor units). Idempotency key defaults to the Stripe event id. */
+    @PostMapping(value = "/stripe", produces = MediaType.APPLICATION_JSON_VALUE)
+    public ResponseEntity<Map<String, Object>> ingestStripe(
+            @RequestHeader(value = "X-Idempotency-Key", required = false) String idempotencyKey,
+            @RequestBody StripeWebhookPayload payload) {
+        if (payload.getGatewayTransactionId() == null || payload.getGatewayTransactionId().isBlank()
+                || payload.data() == null || payload.data().object() == null
+                || payload.data().object().amountInCents() == null
+                || payload.data().object().currency() == null) {
+            throw new IllegalArgumentException("Stripe payload must contain data.object id, amount and currency");
+        }
+        String key = idempotencyKey != null && !idempotencyKey.isBlank() ? idempotencyKey : payload.id();
+        if (key == null || key.isBlank()) {
+            throw new IllegalArgumentException("X-Idempotency-Key header or Stripe event id is required");
+        }
+        payload.getAmountInBaseUnit(); // fail fast (400) on an unknown currency, before claiming the key
+        return accept(key, payload.getGatewayTransactionId(), () -> normalizationService.normalize(payload));
+    }
+
+    /** Provider-neutral gateway payload (amount in minor units). */
+    @PostMapping(value = "/gateway", produces = MediaType.APPLICATION_JSON_VALUE)
+    public ResponseEntity<Map<String, Object>> ingestGeneric(
+            @RequestHeader("X-Idempotency-Key") String idempotencyKey,
+            @Valid @RequestBody GenericGatewayPayload payload) {
+        payload.getAmountInBaseUnit(); // fail fast (400) on an unknown currency, before claiming the key
+        return accept(idempotencyKey, payload.transactionId(), () -> normalizationService.normalize(payload));
+    }
+
+    private ResponseEntity<Map<String, Object>> accept(String idempotencyKey, String rawTransactionId,
+                                                       Supplier<TransactionEvent> normalizer) {
         String tenantId = TenantContext.getTenantId();
         String redisKey = IDEMPOTENCY_KEY_PREFIX + tenantId + ":" + idempotencyKey;
 
@@ -75,12 +110,12 @@ public class WebhookController {
         meterRegistry.counter("reconguard.ingest.idempotency.new",
                 "tenant", tenantId != null ? tenantId : "unknown").increment();
         log.info("Received fresh transaction ingestion request: ID={}, IdempotencyKey={}",
-                event.transactionId(), idempotencyKey);
+                rawTransactionId, idempotencyKey);
 
         TransactionEvent normalized;
         try {
             // 1. Clean data and bind client tenant variables (rejects a body/header tenant mismatch, A4.2)
-            normalized = normalizationService.normalize(event);
+            normalized = normalizer.get();
 
             // 2. Publish and wait for the broker ack (A4.4)
             transactionProducer.sendTransactionEvent(normalized);

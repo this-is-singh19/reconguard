@@ -4,7 +4,6 @@ import com.fasterxml.jackson.annotation.JsonProperty;
 import io.reconguard.common.model.TransactionEventType;
 
 import java.math.BigDecimal;
-import java.math.RoundingMode;
 import java.time.Instant;
 import java.util.Map;
 
@@ -42,8 +41,7 @@ public record StripeWebhookPayload(
     @Override
     public BigDecimal getAmountInBaseUnit() {
         if (data != null && data.object() != null && data.object().amountInCents() != null) {
-            return BigDecimal.valueOf(data.object().amountInCents())
-                    .divide(BigDecimal.valueOf(100), 4, RoundingMode.HALF_UP);
+            return MinorUnits.toMajor(data.object().amountInCents(), getCurrency());
         }
         return BigDecimal.ZERO;
     }
