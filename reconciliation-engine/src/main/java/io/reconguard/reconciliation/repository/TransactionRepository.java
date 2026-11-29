@@ -97,4 +97,9 @@ WHERE t.id = :targetId AND t.tenantId = :tenantId AND t.status = 'UNRESOLVED'
     @Modifying(clearAutomatically = true, flushAutomatically = true)
     @Query("UPDATE TransactionRecord t SET t.status = 'FAILED' WHERE t.id IN :ids AND t.status = 'UNRESOLVED'")
     int markAsFailed(@Param("ids") List<String> ids);
+
+    /** G2.4: every leg of one correlation key, oldest first. */
+    @Query("SELECT t FROM TransactionRecord t WHERE t.tenantId = :tenantId "
+            + "AND COALESCE(t.correlationKey, t.orderId) = :key ORDER BY t.eventTimestamp ASC")
+    List<TransactionRecord> findByCorrelation(@Param("tenantId") String tenantId, @Param("key") String key);
 }
