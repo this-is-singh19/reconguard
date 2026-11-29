@@ -1,13 +1,8 @@
-# ReconGuard CI/CD (E3). We use GitHub Actions, NOT Jenkins.
+# ReconGuard CI (E3). We use GitHub Actions, NOT Jenkins.
 #
-# Stages: Build -> Unit tests -> Docker build -> Trivy -> Integration (Testcontainers)
-#         -> Deploy staging -> k6 -> manual-approval prod
-#
-# Manual repo settings required (Settings in GitHub):
-#   - Variable STAGING_DEPLOY_ENABLED = 'true' to enable staging deploy + k6 (no-op otherwise)
-#   - Variable PROD_DEPLOY_ENABLED    = 'true' to enable prod deploy (no-op otherwise)
-#   - Environments: 'staging', and 'production' with REQUIRED REVIEWERS configured
-#     (Settings > Environments > production > Required reviewers). That is the manual approval gate.
+# Stages: Build + unit tests -> Docker build -> Trivy scan -> Integration (Testcontainers).
+# No deploy or load-test jobs: this is a portfolio project with no staging or prod target.
+# The k6 load test (load-tests/) is run by hand against a local stack; see load-tests/README.md.
 name: CI
 
 on:
@@ -119,45 +114,3 @@ jobs:
             e2e-tests/build/e2e-logs
             e2e-tests/build/reports/tests/
           if-no-files-found: ignore
-
-  deploy-staging:
-    name: Deploy staging
-    needs: [docker, trivy, integration]
-    if: github.event_name == 'push' && github.ref == 'refs/heads/master'
-    runs-on: ubuntu-latest
-    environment: staging
-    steps:
-      # PLACEHOLDER: no staging target exists yet. No-op until STAGING_DEPLOY_ENABLED=true.
-      - name: Deploy to staging (placeholder)
-        if: vars.STAGING_DEPLOY_ENABLED == 'true'
-        run: |
-          echo "TODO: deploy images tagged ${{ github.sha }} to staging"
-          # TODO: push images to a registry, then apply deploy/ manifests / helm upgrade here.
-
-  k6:
-    name: k6 load test
-    needs: deploy-staging
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-        if: vars.STAGING_DEPLOY_ENABLED == 'true'
-      - uses: grafana/setup-k6-action@v1
-        if: vars.STAGING_DEPLOY_ENABLED == 'true'
-      - name: Run k6 webhook load test
-        if: vars.STAGING_DEPLOY_ENABLED == 'true'
-        run: k6 run load-tests/k6/webhook-load.js
-        # TODO: pass staging base URL / webhook secret via -e BASE_URL=... once staging exists.
-
-  deploy-prod:
-    name: Deploy production (manual approval)
-    needs: k6
-    runs-on: ubuntu-latest
-    # Approval gate = required reviewers on the 'production' environment (repo setting).
-    environment: production
-    steps:
-      # PLACEHOLDER: no prod target exists yet. No-op until PROD_DEPLOY_ENABLED=true.
-      - name: Deploy to production (placeholder)
-        if: vars.PROD_DEPLOY_ENABLED == 'true'
-        run: |
-          echo "TODO: promote images tagged ${{ github.sha }} to production"
-          # TODO: real production rollout here.
