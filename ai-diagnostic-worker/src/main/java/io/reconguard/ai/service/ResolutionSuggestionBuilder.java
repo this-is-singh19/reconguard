@@ -20,6 +20,14 @@ public class ResolutionSuggestionBuilder {
     private static final double HIGH_CONFIDENCE_THRESHOLD = 0.90;
     private static final double MEDIUM_CONFIDENCE_THRESHOLD = 0.75;
 
+    /** G2.3: optional per-tenant opt-in for AUTO_RESOLVED; absent (unit tests, engine classpath) means allowed. */
+    private AutoResolvePolicy autoResolvePolicy;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    public void setAutoResolvePolicy(AutoResolvePolicy autoResolvePolicy) {
+        this.autoResolvePolicy = autoResolvePolicy;
+    }
+
     /**
      * Maps the top vector match against threshold boundaries and constructs
      * a ResolutionSuggestion entity ready for persistence.
@@ -48,7 +56,15 @@ public class ResolutionSuggestionBuilder {
         double mediumThreshold = override > 0 && override <= 1 ? override : MEDIUM_CONFIDENCE_THRESHOLD;
         double highThreshold = Math.max(HIGH_CONFIDENCE_THRESHOLD, mediumThreshold);
 
-        if (similarityScore >= highThreshold) {
+        boolean autoResolveAllowed = autoResolvePolicy == null || autoResolvePolicy.isAutoResolveAllowed(event.tenantId());
+        if (similarityScore >= highThreshold && !autoResolveAllowed) {
+            // G2.3: tenant has not opted in to auto-resolution; keep the match but require a human to confirm.
+            status = "AUTO_CLASSIFIED";
+            reasoning = String.format("High confidence vector match (Score: %.4f) against pattern '%s' [%s]; auto-resolve is not enabled for this tenant. Manual confirmation advised.",
+                    similarityScore, topMatch.getPatternName(), topMatch.getIssueId());
+            suggestedAction = "REVIEW_RECOMMENDED: " + topMatch.getRecommendedAction();
+
+        } else if (similarityScore >= highThreshold) {
             status = "AUTO_RESOLVED";
             reasoning = String.format("High confidence vector match (Score: %.4f) against pattern '%s' [%s]. %s",
                     similarityScore, topMatch.getPatternName(), topMatch.getIssueId(), topMatch.getDescription());

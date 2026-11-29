@@ -4,7 +4,8 @@ import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import io.reconguard.common.model.MonetaryAmount;
 import io.reconguard.common.model.TransactionEvent;
 import io.reconguard.common.model.TransactionEventType;
-import io.reconguard.reconciliation.config.MatchingToleranceConfig;
+import io.reconguard.reconciliation.tenant.config.TenantConfig;
+import io.reconguard.reconciliation.tenant.config.TenantConfigService;
 import io.reconguard.reconciliation.domain.PendingLeg;
 import io.reconguard.reconciliation.domain.TransactionRecord;
 import io.reconguard.reconciliation.metrics.ReconMetrics;
@@ -37,15 +38,15 @@ class MatchingTestKit {
     final InboxMessageRepository inbox = mock(InboxMessageRepository.class);
     final WindowBufferService buffer = mock(WindowBufferService.class);
     final LegSlaResolver sla = mock(LegSlaResolver.class);
+    final TenantConfigService tenantConfigs = mock(TenantConfigService.class);
+    static final TenantConfig DEFAULT_RULES = TenantConfig.empty().resolved(new BigDecimal("0.02"), Duration.ofSeconds(120));
     final MatchingEngineService service;
 
     MatchingTestKit() {
-        MatchingToleranceConfig cfg = mock(MatchingToleranceConfig.class);
-        when(cfg.maxAmountDifference()).thenReturn(new BigDecimal("0.02"));
-        when(cfg.maxTimeWindow()).thenReturn(Duration.ofSeconds(120));
+        when(tenantConfigs.get(any())).thenReturn(DEFAULT_RULES);
         when(pending.claim(any(), any())).thenReturn(1);
-        when(sla.slaFor(any(), any())).thenReturn(Duration.ofMinutes(5));
-        service = new MatchingEngineService(repo, pending, groups, failures, inbox, buffer, cfg, sla,
+        when(sla.slaFor(any(), any(), any())).thenReturn(Duration.ofMinutes(5));
+        service = new MatchingEngineService(repo, pending, groups, failures, inbox, buffer, tenantConfigs, sla,
                 new SimpleMeterRegistry(), new ReconMetrics(new SimpleMeterRegistry()));
     }
 

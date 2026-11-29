@@ -5,7 +5,9 @@ import io.micrometer.core.instrument.MeterRegistry;
 import io.micrometer.core.instrument.Timer;
 import io.reconguard.common.model.TransactionEvent;
 import io.reconguard.common.model.TransactionEventType;
-import io.reconguard.reconciliation.config.MatchingToleranceConfig;
+import io.reconguard.common.model.Money;
+import io.reconguard.reconciliation.tenant.config.TenantConfig;
+import io.reconguard.reconciliation.tenant.config.TenantConfigService;
 import io.reconguard.reconciliation.domain.InboxMessage;
 import io.reconguard.reconciliation.domain.MatchGroup;
 import io.reconguard.reconciliation.domain.PendingLeg;
@@ -49,7 +51,7 @@ public class MatchingEngineService {
     private final ReconciliationFailureRepository failureRepository;
     private final InboxMessageRepository inboxRepository;
     private final WindowBufferService windowBufferService;
-    private final MatchingToleranceConfig toleranceConfig;
+    private final TenantConfigService tenantConfigs;
     private final LegSlaResolver slaResolver;
     private final MeterRegistry meterRegistry;
     private final ReconMetrics reconMetrics;
@@ -59,12 +61,14 @@ public class MatchingEngineService {
     private final Counter lateMatchedCounter;
     private final Counter groupMatchedCounter;
     private final Counter duplicateCounter;
+    private final Counter skippedGatewayCounter;
 
     public static final String STATUS_MATCHED = "MATCHED";
     public static final String STATUS_LATE_MATCHED = "LATE_MATCHED";
     public static final String STATUS_UNRESOLVED = "UNRESOLVED";
     public static final String STATUS_FAILED = "FAILED";
     private static final String STATUS_DUPLICATE = "DUPLICATE";
+    private static final String STATUS_SKIPPED = "SKIPPED";
 
     public MatchingEngineService(TransactionRepository transactionRepository,
                                  PendingLegRepository pendingLegRepository,
@@ -72,7 +76,7 @@ public class MatchingEngineService {
                                  ReconciliationFailureRepository failureRepository,
                                  InboxMessageRepository inboxRepository,
                                  WindowBufferService windowBufferService,
-                                 MatchingToleranceConfig toleranceConfig,
+                                 TenantConfigService tenantConfigs,
                                  LegSlaResolver slaResolver,
                                  MeterRegistry meterRegistry,
                                  ReconMetrics reconMetrics) {
@@ -82,7 +86,7 @@ public class MatchingEngineService {
         this.failureRepository = failureRepository;
         this.inboxRepository = inboxRepository;
         this.windowBufferService = windowBufferService;
-        this.toleranceConfig = toleranceConfig;
+        this.tenantConfigs = tenantConfigs;
         this.slaResolver = slaResolver;
         this.meterRegistry = meterRegistry;
         this.reconMetrics = reconMetrics;
@@ -92,6 +96,7 @@ public class MatchingEngineService {
         this.lateMatchedCounter = outcome("late_matched", "Number of FAILED legs closed by a late counterpart");
         this.groupMatchedCounter = outcome("group_matched", "Number of legs matched through a 1:N / N:1 group");
         this.duplicateCounter = outcome("duplicate", "Number of redelivered messages dropped by the inbox");
+        this.skippedGatewayCounter = outcome("skipped_gateway", "Number of legs dropped because the tenant disabled their gateway");
     }
 
     private Counter outcome(String name, String description) {
@@ -125,6 +130,14 @@ public class MatchingEngineService {
         String tenant = event.tenantId();
         String key = event.effectiveCorrelationKey();
 
+        // G2.3: per-tenant rules (tolerance, time window, SLA, enabled gateways) replace the global defaults.
+        TenantConfig cfg = tenantConfigs.get(tenant);
+        if (!cfg.isGatewayEnabled(event.gateway())) {
+            log.warn("Leg dropped: gateway {} is not enabled for tenant {}. TxId: {}", event.gateway(), tenant, event.transactionId());
+            skippedGatewayCounter.increment();
+            return STATUS_SKIPPED;
+        }
+
         // G1.4: the DB is the authority on "seen before"; the Redis claim in the consumer is only a fast path.
         if (inboxRepository.existsById(new InboxMessage.Key(tenant, event.effectiveMessageId()))) {
             return duplicate(event, "message already processed");
@@ -138,12 +151,12 @@ public class MatchingEngineService {
         inboxRepository.save(new InboxMessage(tenant, event.effectiveMessageId(), Instant.now()));
 
         if (LegRules.isCore(event.type())) {
-            String result = matchCoreLeg(event, tenant, key);
+            String result = matchCoreLeg(event, tenant, key, cfg);
             if (result != null) {
                 return result;
             }
         } else {
-            if (attachToMatchedPayment(event, tenant, key)) {
+            if (attachToMatchedPayment(event, tenant, key, cfg)) {
                 groupMatchedCounter.increment();
                 return STATUS_MATCHED;
             }
@@ -151,7 +164,7 @@ public class MatchingEngineService {
 
         // No counterpart: keep the leg durable (transactions + pending_legs) and cache it for the window.
         log.info("No matching counterpart found within tolerance parameters. Saving leg and buffering key: {}", key);
-        Instant expiresAt = Instant.now().plus(slaResolver.slaFor(tenant, event.gateway()));
+        Instant expiresAt = Instant.now().plus(slaResolver.slaFor(tenant, event.gateway(), cfg));
         upsertLeg(event, STATUS_UNRESOLVED, null, null, expiresAt);
         pendingLegRepository.save(PendingLeg.builder()
                 .transactionId(event.transactionId())
@@ -177,14 +190,14 @@ public class MatchingEngineService {
     }
 
     /** ORDER / PAYMENT legs. Returns the resulting status, or null when the leg has to stay pending. */
-    private String matchCoreLeg(TransactionEvent event, String tenant, String key) {
+    private String matchCoreLeg(TransactionEvent event, String tenant, String key, TenantConfig cfg) {
         TransactionEventType side = LegRules.opposite(event.type());
 
         // 1. Fast path: Redis cache. The pending_legs delete is the actual claim, so a stale cache entry is harmless.
         TransactionEvent buffered = windowBufferService.getBufferedCounterparty(tenant, key, side);
         reconMetrics.windowBufferLookup(tenant, buffered != null);
         if (buffered != null && fits(event, buffered.type().name(), buffered.monetaryAmount().currency(),
-                buffered.monetaryAmount().value(), buffered.timestamp())
+                buffered.monetaryAmount().value(), buffered.timestamp(), cfg)
                 && pendingLegRepository.claim(buffered.transactionId(), tenant) == 1) {
             return completePair(event, buffered.transactionId(), buffered.timestamp(), side, key);
         }
@@ -192,7 +205,7 @@ public class MatchingEngineService {
         // 2. Source of truth: pending legs of the opposite side, locked with SKIP LOCKED.
         List<PendingLeg> pending = pendingLegRepository.lockCounterparts(tenant, key, List.of(side.name()));
         for (PendingLeg candidate : pending) {
-            if (fits(event, candidate.getLegType(), candidate.getCurrency(), candidate.getAmount(), candidate.getEventTimestamp())
+            if (fits(event, candidate.getLegType(), candidate.getCurrency(), candidate.getAmount(), candidate.getEventTimestamp(), cfg)
                     && pendingLegRepository.claim(candidate.getTransactionId(), tenant) == 1) {
                 return completePair(event, candidate.getTransactionId(), candidate.getEventTimestamp(), side, key);
             }
@@ -201,20 +214,20 @@ public class MatchingEngineService {
         // 3. G1.6 N:1: several pending legs together equal the incoming leg.
         List<PendingLeg> sameCurrencyInWindow = pending.stream()
                 .filter(p -> p.getCurrency().equalsIgnoreCase(event.monetaryAmount().currency())
-                        && withinTime(event.timestamp(), p.getEventTimestamp()))
+                        && withinTime(event.timestamp(), p.getEventTimestamp(), cfg))
                 .toList();
         if (sameCurrencyInWindow.size() >= 2) {
             BigDecimal sum = sameCurrencyInWindow.stream().map(PendingLeg::getAmount)
                     .reduce(BigDecimal.ZERO, BigDecimal::add);
-            if (withinAmount(event.monetaryAmount().value(), sum)) {
+            if (withinAmount(event.monetaryAmount().value(), sum, event.monetaryAmount().currency(), cfg)) {
                 return completeManyToOne(event, sameCurrencyInWindow, sum, tenant, key, side);
             }
         }
 
         // 4. G1.6 1:N: the incoming leg is a partial against a larger pending anchor.
         for (PendingLeg anchor : sameCurrencyInWindow) {
-            if (anchor.getAmount().subtract(event.monetaryAmount().value()).compareTo(toleranceConfig.maxAmountDifference()) > 0
-                    && attach(event, anchor.getTransactionId(), anchor.getAmount(), anchor.getCurrency(), true, tenant, key)) {
+            if (anchor.getAmount().subtract(event.monetaryAmount().value()).compareTo(cfg.amountTolerance()) > 0
+                    && attach(event, anchor.getTransactionId(), anchor.getAmount(), anchor.getCurrency(), true, tenant, key, cfg)) {
                 groupMatchedCounter.increment();
                 return STATUS_MATCHED;
             }
@@ -223,7 +236,7 @@ public class MatchingEngineService {
         // 5. G1.2 late match: the counterpart already failed; reopen and close both.
         List<TransactionRecord> failed = transactionRepository.findFailedByCorrelation(tenant, key, List.of(side.name()));
         for (TransactionRecord late : failed) {
-            if (fits(event, late.getType(), late.getCurrency(), late.getAmount(), late.getEventTimestamp())) {
+            if (fits(event, late.getType(), late.getCurrency(), late.getAmount(), late.getEventTimestamp(), cfg)) {
                 return completeLateMatch(event, late, tenant);
             }
         }
@@ -275,17 +288,17 @@ public class MatchingEngineService {
      * matches a pending anchor) when the residual falls within tolerance.
      */
     private boolean attach(TransactionEvent event, String anchorId, BigDecimal anchorAmount, String currency,
-                           boolean anchorPending, String tenant, String key) {
+                           boolean anchorPending, String tenant, String key, TenantConfig cfg) {
         MatchGroup group = matchGroupRepository.findByTenantIdAndAnchorTransactionId(tenant, anchorId)
                 .orElseGet(() -> newGroup(tenant, key, anchorId, currency, anchorAmount));
         BigDecimal amount = event.monetaryAmount().value();
-        if (group.isClosed() || amount.subtract(group.getResidualAmount()).compareTo(toleranceConfig.maxAmountDifference()) > 0) {
+        if (group.isClosed() || amount.subtract(group.getResidualAmount()).compareTo(cfg.amountTolerance()) > 0) {
             return false;
         }
         group.setAttachedAmount(group.getAttachedAmount().add(amount));
         group.setResidualAmount(group.getAnchorAmount().subtract(group.getAttachedAmount()));
         group.setUpdatedAt(Instant.now());
-        boolean closes = group.getResidualAmount().abs().compareTo(toleranceConfig.maxAmountDifference()) <= 0;
+        boolean closes = group.getResidualAmount().abs().compareTo(cfg.amountTolerance()) <= 0;
         if (closes) {
             group.setStatus(MatchGroup.CLOSED);
         }
@@ -305,12 +318,12 @@ public class MatchingEngineService {
     }
 
     /** SETTLEMENT / FEE / REFUND / CHARGEBACK attach to a MATCHED payment of the same correlation key and currency. */
-    private boolean attachToMatchedPayment(TransactionEvent event, String tenant, String key) {
+    private boolean attachToMatchedPayment(TransactionEvent event, String tenant, String key, TenantConfig cfg) {
         List<TransactionRecord> anchors = transactionRepository.findAnchors(
                 tenant, key, List.of(TransactionEventType.PAYMENT.name()), List.of(STATUS_MATCHED));
         for (TransactionRecord anchor : anchors) {
             if (anchor.getCurrency().equalsIgnoreCase(event.monetaryAmount().currency())
-                    && attach(event, anchor.getId(), anchor.getAmount(), anchor.getCurrency(), false, tenant, key)) {
+                    && attach(event, anchor.getId(), anchor.getAmount(), anchor.getCurrency(), false, tenant, key, cfg)) {
                 return true;
             }
         }
@@ -354,19 +367,31 @@ public class MatchingEngineService {
     }
 
     private boolean fits(TransactionEvent event, String counterpartType, String counterpartCurrency,
-                         BigDecimal counterpartAmount, Instant counterpartTimestamp) {
+                         BigDecimal counterpartAmount, Instant counterpartTimestamp, TenantConfig cfg) {
         return !event.type().name().equalsIgnoreCase(counterpartType)
                 && event.monetaryAmount().currency().equalsIgnoreCase(counterpartCurrency)
-                && withinAmount(event.monetaryAmount().value(), counterpartAmount)
-                && withinTime(event.timestamp(), counterpartTimestamp);
+                && withinAmount(event.monetaryAmount().value(), counterpartAmount, event.monetaryAmount().currency(), cfg)
+                && withinTime(event.timestamp(), counterpartTimestamp, cfg);
     }
 
-    private boolean withinAmount(BigDecimal a, BigDecimal b) {
-        return a.subtract(b).abs().compareTo(toleranceConfig.maxAmountDifference()) <= 0;
+    /**
+     * G2.2: amounts are compared at the currency's minor-unit precision (JPY whole yen, KWD three decimals), so a
+     * tolerance below one minor unit means "exact" for that currency. Unknown currencies fall back to raw values.
+     */
+    private boolean withinAmount(BigDecimal a, BigDecimal b, String currency, TenantConfig cfg) {
+        return minor(a, currency).subtract(minor(b, currency)).abs().compareTo(cfg.amountTolerance()) <= 0;
     }
 
-    private boolean withinTime(Instant a, Instant b) {
-        return Duration.between(a, b).abs().compareTo(toleranceConfig.maxTimeWindow()) <= 0;
+    private static BigDecimal minor(BigDecimal value, String currency) {
+        try {
+            return Money.ofRounded(value, currency, java.math.RoundingMode.HALF_EVEN).amount();
+        } catch (IllegalArgumentException e) {
+            return value;
+        }
+    }
+
+    private boolean withinTime(Instant a, Instant b, TenantConfig cfg) {
+        return Duration.between(a, b).abs().compareTo(cfg.matchTimeWindow()) <= 0;
     }
 
     /**
