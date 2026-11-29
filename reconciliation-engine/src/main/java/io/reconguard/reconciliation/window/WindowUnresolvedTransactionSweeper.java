@@ -1,6 +1,6 @@
 package io.reconguard.reconciliation.window;
 
-import io.reconguard.reconciliation.consumer.FailurePublisher;
+import io.reconguard.reconciliation.outbox.OutboxService;
 import io.reconguard.reconciliation.domain.TransactionRecord;
 import io.reconguard.reconciliation.domain.ReconciliationFailure;
 import io.reconguard.reconciliation.repository.PendingLegRepository;
@@ -18,8 +18,6 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 import io.reconguard.reconciliation.tenant.SystemScope;
-import org.springframework.transaction.support.TransactionSynchronization;
-import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 import java.time.Duration;
 import java.util.ArrayList;
@@ -34,7 +32,7 @@ import java.util.UUID;
 public class WindowUnresolvedTransactionSweeper {
 
     private final TransactionRepository transactionRepository;
-    private final FailurePublisher failurePublisher;
+    private final OutboxService outboxService;
     private final ReconciliationFailureRepository failureRepository;
     private final PendingLegRepository pendingLegRepository;
 
@@ -46,7 +44,7 @@ public class WindowUnresolvedTransactionSweeper {
     private final ReconMetrics metrics;
 
     public WindowUnresolvedTransactionSweeper(TransactionRepository transactionRepository,
-                                              FailurePublisher failurePublisher,
+                                              OutboxService outboxService,
                                               ReconciliationFailureRepository failureRepository,
                                               PendingLegRepository pendingLegRepository,
                                               WindowProperties windowProperties,
@@ -58,15 +56,15 @@ public class WindowUnresolvedTransactionSweeper {
         this.failureRepository = failureRepository;
         this.pendingLegRepository = pendingLegRepository;
         this.transactionRepository = transactionRepository;
-        this.failurePublisher = failurePublisher;
+        this.outboxService = outboxService;
     }
 
     /**
      * Periodic sweeper job to detect stale unresolved transactions, mark them as FAILED,
      * and emit failure events to Kafka for Phase 3 AI diagnostic processing.
      * <p>
-     * A3.7: failure events are published only after the DB transaction commits. If the commit fails, nothing
-     * is emitted for rows that remain UNRESOLVED. The transition is status-guarded, so a leg matched
+     * A3.7 / G2.1: failure events are written to the outbox in the same DB transaction as the FAILED transition, so
+     * the status change and the event commit or roll back together; the relay publishes them afterwards. The transition is status-guarded, so a leg matched
      * concurrently is not failed.
      */
     @Scheduled(fixedDelayString = "${reconguard.sweeper.interval-ms:60000}")
@@ -119,7 +117,7 @@ public class WindowUnresolvedTransactionSweeper {
             pendingLegRepository.deleteAllByTransactionIds(staleRecords.stream().map(TransactionRecord::getId).toList());
         }
 
-        // 2. Record the failure rows now (same tx), emit the Kafka events only after commit
+        // 2. Record the failure rows and outbox events now (same tx); the relay emits to Kafka after commit
         List<TransactionEvent> failures = new ArrayList<>();
         for (TransactionRecord record : staleRecords) {
             Instant timestamp = record.getEventTimestamp() != null
@@ -147,25 +145,10 @@ public class WindowUnresolvedTransactionSweeper {
         }
 
         metrics.sweepOutcome("failed", failures.size());
-        publishAfterCommit(failures);
+        // G2.1: the failure events go to the outbox in this same transaction; OutboxRelay publishes after commit.
+        failures.forEach(event -> outboxService.enqueueFailure(event.tenantId(), event, FAILURE_REASON));
 
         log.info("Successfully swept and transitioned {} unresolved transactions to FAILED state.", staleRecords.size());
-    }
-
-    /** Publishes once the surrounding transaction has committed; immediately if there is none (e.g. unit tests). */
-    private void publishAfterCommit(List<TransactionEvent> events) {
-        Runnable publish = () -> events.forEach(event ->
-                failurePublisher.publishFailure(event.tenantId(), event, FAILURE_REASON));
-        if (TransactionSynchronizationManager.isSynchronizationActive()) {
-            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
-                @Override
-                public void afterCommit() {
-                    publish.run();
-                }
-            });
-        } else {
-            publish.run();
-        }
     }
 
     /** Persists the failure row (A2.8) unless one already exists for (tenant, transaction). */

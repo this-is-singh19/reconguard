@@ -21,4 +21,9 @@ public record MonetaryAmount(
             currency = currency.strip().toUpperCase();
         }
     }
+
+    /** G2.2: validated {@link Money}; throws if the currency is not ISO 4217 or the value is finer than its minor unit. */
+    public Money toMoney() {
+        return Money.of(value, currency);
+    }
 }
