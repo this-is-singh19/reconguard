@@ -25,6 +25,11 @@ dependencies {
     implementation "org.springframework.ai:spring-ai-starter-model-ollama"
     implementation "org.springframework.ai:spring-ai-starter-model-openai"
 
+    // G3.3: circuit breaker, bulkhead, time limiter around embedding calls (core libs, no Spring starter)
+    implementation 'io.github.resilience4j:resilience4j-circuitbreaker:2.2.0'
+    implementation 'io.github.resilience4j:resilience4j-bulkhead:2.2.0'
+    implementation 'io.github.resilience4j:resilience4j-timelimiter:2.2.0'
+
     // Database & Flyway
     implementation 'org.flywaydb:flyway-database-postgresql'
     runtimeOnly 'org.postgresql:postgresql'

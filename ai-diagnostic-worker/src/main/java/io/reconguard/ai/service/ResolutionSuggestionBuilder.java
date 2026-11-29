@@ -101,6 +101,15 @@ public class ResolutionSuggestionBuilder {
         return suggestion;
     }
 
+    /** G3.3: embedding provider unavailable; a human-visible NEEDS_REVIEW row that the re-classification job will replace. */
+    public ResolutionSuggestion buildEmbeddingUnavailable(TransactionFailureEvent event) {
+        ResolutionSuggestion s = buildFallbackSuggestion(suggestionId(event.tenantId(), event.transactionId()), event,
+                "reason=EMBEDDING_UNAVAILABLE: embedding provider unavailable; queued for automatic re-classification.",
+                Instant.now());
+        s.setSuggestedAction("AWAIT_RECLASSIFICATION: will be re-classified automatically when embeddings recover.");
+        return s;
+    }
+
     public static String suggestionId(String tenantId, String transactionId) {
         return "sug-" + UUID.nameUUIDFromBytes((tenantId + ":" + transactionId).getBytes(StandardCharsets.UTF_8));
     }

@@ -87,7 +87,10 @@ class TransactionFailureConsumerMdcTest {
 
     @Test
     void mdcIsClearedWhenListenerFails() {
-        when(embeddingService.embed(anyString())).thenThrow(new IllegalStateException("model down"));
+        // G3.3: an embedding outage is parked, not thrown; a failing later step still propagates
+        when(embeddingService.embed(anyString())).thenReturn(new float[]{0.1f});
+        when(searchService.searchSimilarIssues(any(), anyInt(), anyString()))
+                .thenThrow(new IllegalStateException("db down"));
 
         assertThatThrownBy(() -> consumer.consumeFailureEvent(event()))
                 .isInstanceOf(IllegalStateException.class);
