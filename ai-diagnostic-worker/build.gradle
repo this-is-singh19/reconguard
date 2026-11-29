@@ -18,7 +18,7 @@ dependencies {
     implementation 'io.zipkin.reporter2:zipkin-reporter-brave'
     implementation 'org.springframework.boot:spring-boot-starter-data-jpa'
 
-    // Spring AI: 1.1.8 (latest 1.1.x, Boot 3.5.x line) on Spring Boot 3.5.13 (root build).
+    // Spring AI: 1.1.8 (latest 1.1.x, Boot 3.5.x line) on Spring Boot 3.5.16 (root build).
     // Spring AI 2.x targets Boot 4 - do not bump past 1.1.x without a Boot upgrade.
     // OpenAI starter is inert unless spring.ai.model.embedding=openai (profile openai, A2.10).
     implementation platform("org.springframework.ai:spring-ai-bom:1.1.8")

@@ -7,7 +7,7 @@ plugins {
 // jars as separate processes (ingestion, engine, AI worker) against shared Testcontainers. Needs Docker.
 dependencyManagement {
     imports {
-        mavenBom 'org.springframework.boot:spring-boot-dependencies:3.5.13'
+        mavenBom 'org.springframework.boot:spring-boot-dependencies:3.5.16'
     }
 }
 
