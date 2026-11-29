@@ -5,7 +5,11 @@ import io.reconguard.ai.domain.ResolutionSuggestion;
 import io.reconguard.ai.dto.VectorMatchProjection;
 import io.reconguard.ai.metrics.AiDiagnosticMetrics;
 import io.reconguard.ai.repository.FailureRecordRepository;
+import io.reconguard.ai.repository.ReclassificationQueueRepository;
 import io.reconguard.ai.repository.ResolutionSuggestionRepository;
+import io.reconguard.ai.resilience.EmbeddingUnavailableException;
+import io.reconguard.ai.resilience.ResilientEmbedder;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import io.reconguard.ai.service.EmbeddingService;
 import io.reconguard.ai.service.ResolutionSuggestionBuilder;
 import io.reconguard.ai.service.VectorSimilaritySearchService;
@@ -32,9 +36,13 @@ public class TransactionFailureConsumer {
     private final ResolutionSuggestionRepository suggestionRepository;
     private final AiDiagnosticMetrics metrics;
     private final FailureRecordRepository failureRecords;
+    private final ResilientEmbedder embedder;
+    private final ReclassificationQueueRepository reclassificationQueue;
+    private final ObjectMapper objectMapper;
 
     private static final int TOP_K_MATCHES = 3;
 
+    /** Without resilience wiring: direct embedding call, no parking queue (unit tests). */
     public TransactionFailureConsumer(
             FailureContextBuilder failureContextBuilder,
             EmbeddingService embeddingService,
@@ -43,6 +51,25 @@ public class TransactionFailureConsumer {
             ResolutionSuggestionRepository suggestionRepository,
             AiDiagnosticMetrics metrics,
             FailureRecordRepository failureRecords) {
+        this(failureContextBuilder, embeddingService, vectorSearchService, suggestionBuilder, suggestionRepository,
+                metrics, failureRecords, ResilientEmbedder.passthrough(embeddingService), null, null);
+    }
+
+    @org.springframework.beans.factory.annotation.Autowired
+    public TransactionFailureConsumer(
+            FailureContextBuilder failureContextBuilder,
+            EmbeddingService embeddingService,
+            VectorSimilaritySearchService vectorSearchService,
+            ResolutionSuggestionBuilder suggestionBuilder,
+            ResolutionSuggestionRepository suggestionRepository,
+            AiDiagnosticMetrics metrics,
+            FailureRecordRepository failureRecords,
+            ResilientEmbedder embedder,
+            ReclassificationQueueRepository reclassificationQueue,
+            ObjectMapper objectMapper) {
+        this.embedder = embedder;
+        this.reclassificationQueue = reclassificationQueue;
+        this.objectMapper = objectMapper;
         this.failureRecords = failureRecords;
         this.failureContextBuilder = failureContextBuilder;
         this.embeddingService = embeddingService;
@@ -72,6 +99,18 @@ public class TransactionFailureConsumer {
         }
     }
 
+    /**
+     * G3.3: re-run classification for a parked failure. Returns true when it was classified normally (the queue row
+     * can be dropped), false when embeddings are still unavailable (the row was re-parked).
+     */
+    @Transactional
+    public boolean reclassify(TransactionFailureEvent event) {
+        try (TransactionMdc ignored = TransactionMdc.open(
+                event.tenantId(), event.orderId(), event.transactionId(), (String) null, (String) null)) {
+            return processFailure(event);
+        }
+    }
+
     /** Header-less entry point (direct calls, tests). */
     public void consumeFailureEvent(TransactionFailureEvent event) {
         consumeFailureEvent(event, null, null);
@@ -87,7 +126,8 @@ public class TransactionFailureConsumer {
         return category != null && !category.isBlank() ? category : "NONE";
     }
 
-    private void processFailure(TransactionFailureEvent event) {
+    /** @return true when classified normally, false when parked because embeddings are unavailable */
+    private boolean processFailure(TransactionFailureEvent event) {
         log.info("Received failure event for processing: TxID={}, Tenant={}",
                 event.transactionId(), event.tenantId());
 
@@ -98,8 +138,14 @@ public class TransactionFailureConsumer {
 
             // 2. Generate vector embedding with timing metric
             long embedStart = System.nanoTime();
-            float[] embedding = embeddingService.embed(failureContext);
-            metrics.recordEmbeddingLatency(System.nanoTime() - embedStart, embeddingService.modelName());
+            float[] embedding;
+            try {
+                embedding = embedder.embed(failureContext);
+            } catch (EmbeddingUnavailableException unavailable) {
+                parkForReclassification(event, unavailable);
+                return false;
+            }
+            metrics.recordEmbeddingLatency(System.nanoTime() - embedStart, embedder.modelName());
 
             // Store the context embedding on the engine-written failure row; keep its id for linking
             Optional<UUID> failureId = failureRecords.attachEmbedding(
@@ -131,6 +177,7 @@ public class TransactionFailureConsumer {
 
             log.info("Successfully persisted AI diagnosis suggestion ID={} for TxID={} with Status={}",
                     suggestion.getSuggestionId(), event.transactionId(), suggestion.getStatus());
+            return true;
 
         } catch (Exception ex) {
             metrics.incrementFailuresProcessed(event.tenantId(), "error");
@@ -138,5 +185,26 @@ public class TransactionFailureConsumer {
             // Allow Kafka retry / DLQ container factory configuration to handle transient errors
             throw ex;
         }
+    }
+
+    private void parkForReclassification(TransactionFailureEvent event, EmbeddingUnavailableException cause) {
+        log.warn("Embedding unavailable for TxID={} ({}); saving NEEDS_REVIEW and queueing re-classification",
+                event.transactionId(), cause.getMessage());
+        Optional<UUID> failureId = failureRecords.attachEmbedding(event.tenantId(), event.transactionId(), null);
+        ResolutionSuggestion suggestion = suggestionBuilder.buildEmbeddingUnavailable(event);
+        failureId.ifPresent(suggestion::setFailureId);
+        suggestionRepository.save(suggestion);
+        if (reclassificationQueue != null && objectMapper != null) {
+            try {
+                reclassificationQueue.enqueue(event.tenantId(), event.transactionId(),
+                        objectMapper.writeValueAsString(event), EmbeddingUnavailableException.REASON);
+            } catch (com.fasterxml.jackson.core.JsonProcessingException e) {
+                throw new IllegalStateException("Cannot serialise failure event for re-classification", e);
+            }
+        }
+        metrics.incrementEmbeddingUnavailable(event.tenantId(),
+                cause.getCause() != null ? cause.getCause().getClass().getSimpleName() : "unknown");
+        metrics.incrementFailuresProcessed(event.tenantId(), "degraded");
+        metrics.incrementSuggestionOutcome(event.tenantId(), suggestion.getStatus(), "NONE");
     }
 }

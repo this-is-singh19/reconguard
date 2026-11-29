@@ -24,7 +24,7 @@ public class KafkaTopicConfig {
     @Bean
     public NewTopic rawTransactionsDlqTopic(
             @Value("${reconguard.topics.raw-transactions}.DLQ") String dlqTopic,
-            @Value("${reconguard.kafka.dlq-partitions:6}") int partitions) {
+            @Value("${reconguard.kafka.dlq-partitions:12}") int partitions) {
         return new NewTopic(dlqTopic, partitions, (short) 1);
     }
 

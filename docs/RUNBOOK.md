@@ -62,7 +62,18 @@ docker exec -it reconguard-postgres psql -U reconguard_admin -d reconguard_db -c
  "select tenant_id, transaction_id, original_topic, failure_reason, received_at from dead_letter_events order by received_at desc limit 20;"
 ```
 
-Replay: there is **no replay endpoint yet** (planned, G3.4). Manual procedure: fix the cause (bad payload or code), then re-send the original event through the webhook with a new `X-Idempotency-Key`. The engine's own idempotency guard on `(tenant, transactionId)` still protects against double effects.
+Retries (G3.2) are non-blocking: a failing record moves through `reconguard.transactions.raw-retry-1000`, `-retry-4000`, `-retry-16000` before it reaches the DLQ.
+
+Operate the DLQ with the admin API (JWT with a `tenantId` claim; write calls need `RECON_ADMIN`; every call is scoped to the caller's tenant):
+
+```bash
+GET  /api/v1/admin/dead-letters?status=DEAD&page=0&size=50   # list (DEAD, REDRIVEN, DISCARDED)
+GET  /api/v1/admin/dead-letters/{id}                          # reason, stack summary, stored payload
+POST /api/v1/admin/dead-letters/{id}/redrive                  # republish to the raw topic with message id dlq:<id>
+POST /api/v1/admin/dead-letters/{id}/discard                  # keep for audit, stop counting it
+```
+
+Fix the cause first, then re-drive. A row without a payload (undeserialisable record) can only be discarded; re-send the source event instead. Depth metric: `reconguard_recon_dlq_depth`; alert `DlqDepthHigh` fires above 10 for 5 minutes.
 
 ## 6. Rebuild embeddings
 

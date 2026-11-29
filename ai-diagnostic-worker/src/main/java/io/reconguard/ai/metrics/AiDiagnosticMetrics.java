@@ -67,6 +67,16 @@ public class AiDiagnosticMetrics {
         }).incrementAndGet();
     }
 
+    /** G3.3: failures parked because embeddings were unavailable (cause = exception class, low cardinality). */
+    public void incrementEmbeddingUnavailable(String tenantId, String cause) {
+        Counter.builder("reconguard.ai.embedding.unavailable.total")
+                .description("Failures parked for re-classification because the embedding provider was unavailable")
+                .tag("tenant", tenantId != null ? tenantId : "unknown")
+                .tag("cause", cause != null ? cause : "unknown")
+                .register(registry)
+                .increment();
+    }
+
     public void recordVectorSearchLatency(long durationNanos, String tenantId) {
         Timer.builder(METRIC_VECTOR_SEARCH_LATENCY)
                 .description("Latency of pgvector HNSW similarity search queries")

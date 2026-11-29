@@ -10,6 +10,9 @@ import io.reconguard.reconciliation.service.MatchingEngineService;
 import io.reconguard.reconciliation.tenant.TenantProvisioner;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.kafka.annotation.KafkaListener;
+import org.springframework.kafka.annotation.RetryableTopic;
+import org.springframework.kafka.retrytopic.TopicSuffixingStrategy;
+import org.springframework.retry.annotation.Backoff;
 import org.springframework.messaging.handler.annotation.Header;
 import org.springframework.messaging.handler.annotation.Payload;
 import org.springframework.stereotype.Component;
@@ -33,6 +36,22 @@ public class TransactionConsumer {
         this.tenantProvisioner = tenantProvisioner;
     }
 
+    /**
+     * G3.2: non-blocking retries. A failed record is forwarded to {@code <raw>-retry-1000}, then {@code -retry-4000},
+     * then {@code -retry-16000}, and finally to {@code <raw>.DLQ} (the existing shared DLQ, read by
+     * {@link DeadLetterConsumer}). The partition is never blocked by a back-off sleep. Data errors skip the retries.
+     */
+    @RetryableTopic(
+            attempts = "4",
+            backoff = @Backoff(delay = 1000, multiplier = 4.0, maxDelay = 16000),
+            dltTopicSuffix = KafkaConsumerConfig.DLQ_SUFFIX,
+            retryTopicSuffix = "-retry",
+            topicSuffixingStrategy = TopicSuffixingStrategy.SUFFIX_WITH_DELAY_VALUE,
+            numPartitions = "${reconguard.kafka.raw-partitions:12}",
+            kafkaTemplate = "kafkaTemplate",
+            listenerContainerFactory = KafkaConsumerConfig.TRANSACTION_EVENT_LISTENER_FACTORY,
+            exclude = {IllegalArgumentException.class, NullPointerException.class}
+    )
     @KafkaListener(
             topics = "${reconguard.topics.raw-transactions}",
             groupId = "${spring.kafka.consumer.group-id}",
