@@ -39,4 +39,26 @@ public class DeadLetterEvent {
 
     @Column(name = "received_at", nullable = false, updatable = false)
     private Instant receivedAt;
+
+    /** G3.4: the event as JSON, so it can be re-driven. Null when the record could not be deserialised. */
+    @Column(name = "payload", columnDefinition = "TEXT")
+    private String payload;
+
+    @Column(name = "message_key")
+    private String messageKey;
+
+    /** First lines of the exception stack trace (bounded). */
+    @Column(name = "stack_summary", columnDefinition = "TEXT")
+    private String stackSummary;
+
+    /** DEAD (parked), REDRIVEN or DISCARDED. */
+    @Column(name = "status", nullable = false)
+    @Builder.Default
+    private String status = "DEAD";
+
+    @Column(name = "resolved_at")
+    private Instant resolvedAt;
+
+    @Column(name = "resolved_by")
+    private String resolvedBy;
 }

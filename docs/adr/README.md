@@ -41,3 +41,4 @@ Format: Status / Context / Decision / Consequences. Status values:
 - [0034](0034-kafka-streams-windowed-join.md) Kafka Streams windowed join, optional (G3.1)
 - [0035](0035-non-blocking-retries.md) Non-blocking retries via retry topics (G3.2)
 - [0036](0036-embedding-circuit-breaker.md) Embedding circuit breaker and re-classification queue (G3.3)
+- [0037](0037-dlq-admin-api.md) Dead-letter admin API (G3.4)

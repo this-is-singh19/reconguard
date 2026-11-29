@@ -1,5 +1,6 @@
 package io.reconguard.reconciliation.consumer;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
 import io.reconguard.common.logging.TransactionMdc;
 import io.reconguard.common.model.TransactionEvent;
 import io.reconguard.common.multitenancy.TenantContext;
@@ -22,8 +23,11 @@ public class DeadLetterConsumer {
 
     private final DeadLetterEventRepository deadLetterEventRepository;
     private final ReconMetrics metrics;
+    private final ObjectMapper objectMapper;
 
-    public DeadLetterConsumer(DeadLetterEventRepository deadLetterEventRepository, ReconMetrics metrics) {
+    public DeadLetterConsumer(DeadLetterEventRepository deadLetterEventRepository, ReconMetrics metrics,
+                              ObjectMapper objectMapper) {
+        this.objectMapper = objectMapper;
         this.metrics = metrics;
         this.deadLetterEventRepository = deadLetterEventRepository;
     }
@@ -37,17 +41,20 @@ public class DeadLetterConsumer {
             @Payload TransactionEvent event,
             @Header(KafkaHeaders.RECEIVED_TOPIC) String dlqTopic,
             @Header(name = "kafka_dlt-original-topic", required = false) byte[] originalTopic,
-            @Header(name = "kafka_dlt-exception-message", required = false) byte[] exceptionMessage
+            @Header(name = "kafka_dlt-exception-message", required = false) byte[] exceptionMessage,
+            @Header(name = "kafka_dlt-exception-stacktrace", required = false) byte[] stackTrace,
+            @Header(name = KafkaHeaders.RECEIVED_KEY, required = false) String key
     ) {
         try (TransactionMdc ignored = TransactionMdc.open(
                 event != null ? event.tenantId() : null,
                 event != null ? event.orderId() : null,
                 event != null ? event.transactionId() : null)) {
-            handleDeadLetter(event, dlqTopic, originalTopic, exceptionMessage);
+            handleDeadLetter(event, dlqTopic, originalTopic, exceptionMessage, stackTrace, key);
         }
     }
 
-    private void handleDeadLetter(TransactionEvent event, String dlqTopic, byte[] originalTopic, byte[] exceptionMessage) {
+    private void handleDeadLetter(TransactionEvent event, String dlqTopic, byte[] originalTopic, byte[] exceptionMessage,
+                                  byte[] stackTrace, String key) {
         try {
             if (event != null && event.tenantId() != null) {
                 TenantContext.setTenantId(event.tenantId());
@@ -76,12 +83,38 @@ public class DeadLetterConsumer {
                     .dlqTopic(dlqTopic)
                     .failureReason(exceptionMessage != null ? new String(exceptionMessage) : null)
                     .receivedAt(Instant.now())
+                    .payload(toJson(event))
+                    .messageKey(key)
+                    .stackSummary(summarise(stackTrace))
+                    .status("DEAD")
                     .build());
             metrics.dlqPersisted(event != null ? event.tenantId() : null);
 
         } finally {
             TenantContext.clear();
         }
+    }
+
+    private String toJson(TransactionEvent event) {
+        if (event == null) {
+            return null;
+        }
+        try {
+            return objectMapper.writeValueAsString(event);
+        } catch (Exception e) {
+            log.warn("Could not serialise dead-lettered event {} for re-drive", event.transactionId(), e);
+            return null;
+        }
+    }
+
+    /** First lines of the stack trace, bounded, so operators see the cause without a megabyte column. */
+    static String summarise(byte[] stackTrace) {
+        if (stackTrace == null) {
+            return null;
+        }
+        String[] lines = new String(stackTrace, java.nio.charset.StandardCharsets.UTF_8).split("\\R", 9);
+        String joined = String.join("\n", java.util.Arrays.copyOf(lines, Math.min(lines.length, 8)));
+        return joined.length() > 2000 ? joined.substring(0, 2000) : joined;
     }
 
     /** G3.2: a record that failed on a retry topic carries that topic as "original"; report the real source topic. */

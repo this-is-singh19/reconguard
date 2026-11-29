@@ -21,6 +21,20 @@ groups:
         annotations:
           summary: "Records landed in the DLQ (tenant {{ $labels.tenant }})"
 
+      - alert: DlqDepthHigh
+        expr: sum(reconguard_recon_dlq_depth) > 10
+        for: 5m
+        labels: {severity: critical}
+        annotations:
+          summary: "More than 10 dead letters waiting (re-drive or discard via /api/v1/admin/dead-letters)"
+
+      - alert: EmbeddingCircuitOpen
+        expr: max(reconguard_ai_embedding_circuit_state) == 1
+        for: 2m
+        labels: {severity: warning}
+        annotations:
+          summary: "Embedding circuit breaker is open; failures are parked as NEEDS_REVIEW (EMBEDDING_UNAVAILABLE)"
+
       - alert: AiClassificationRateLow
         expr: min by (tenant) (reconguard_ai_classification_rate) < 0.8
         for: 10m
