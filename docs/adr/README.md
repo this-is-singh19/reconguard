@@ -45,3 +45,4 @@ Format: Status / Context / Decision / Consequences. Status values:
 - [0038](0038-schema-registry-avro-contracts.md) Avro contracts and Schema Registry, partial (G3.5)
 - [0039](0039-per-tenant-fairness.md) Per-tenant fairness and back-pressure (G3.6)
 - [0040](0040-rules-first-classification.md) Rules-first classification chain (G4.1)
+- [0041](0041-embedding-context-template-versioning.md) Embedding context template versioning (G4.2)

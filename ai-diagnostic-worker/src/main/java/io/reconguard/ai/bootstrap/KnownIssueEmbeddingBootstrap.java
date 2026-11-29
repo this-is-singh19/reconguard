@@ -25,6 +25,12 @@ public class KnownIssueEmbeddingBootstrap implements ApplicationRunner {
 
     private static final int BATCH_SIZE = 16;
 
+    /**
+     * G4.2: version of {@link #embeddingText}. Rows whose known_issues.context_version differs are re-embedded at
+     * startup. Bump together with any change to embeddingText.
+     */
+    public static final int TEXT_VERSION = 1;
+
     private final JdbcTemplate jdbc;
     private final DataSource dataSource;
     private final EmbeddingService embeddingService;
@@ -48,7 +54,8 @@ public class KnownIssueEmbeddingBootstrap implements ApplicationRunner {
         }
 
         List<Map<String, Object>> pending = jdbc.queryForList(
-                "SELECT issue_id, pattern_name, description FROM known_issues WHERE embedding IS NULL ORDER BY issue_id");
+                "SELECT issue_id, pattern_name, description FROM known_issues "
+                        + "WHERE embedding IS NULL OR context_version <> ? ORDER BY issue_id", TEXT_VERSION);
         if (pending.isEmpty()) {
             log.info("Known-issue embedding bootstrap: all known_issues already embedded");
             return;
@@ -79,8 +86,8 @@ public class KnownIssueEmbeddingBootstrap implements ApplicationRunner {
                             "Embedding model returned %d dimensions but known_issues.embedding is vector(%d)",
                             vector.length, dimension));
                 }
-                jdbc.update("UPDATE known_issues SET embedding = CAST(? AS vector) WHERE issue_id = ? AND embedding IS NULL",
-                        PgVectorSchema.toVectorLiteral(vector), batch.get(i).get("issue_id"));
+                jdbc.update("UPDATE known_issues SET embedding = CAST(? AS vector), context_version = ? WHERE issue_id = ?",
+                        PgVectorSchema.toVectorLiteral(vector), TEXT_VERSION, batch.get(i).get("issue_id"));
                 done++;
             }
         }

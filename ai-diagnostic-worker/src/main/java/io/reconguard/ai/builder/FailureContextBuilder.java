@@ -12,6 +12,13 @@ import java.util.regex.Pattern;
 public class FailureContextBuilder {
 
     /**
+     * G4.2: version of this text template. Stored next to every failure embedding (reconciliation_failures.context_version)
+     * so embeddings from an older template can be found and re-embedded. Bump on any change to the emitted text.
+     * v1: exact "Age Minutes"; v2: bucketed "Delay Bucket", gateway normalised to lower case.
+     */
+    public static final int CONTEXT_VERSION = 2;
+
+    /**
      * Builds a structured text representation of a transaction failure suitable
      * for vector embedding and semantic similarity matching.
      */
@@ -30,12 +37,12 @@ public class FailureContextBuilder {
                .append("Status: ").append(sanitize(event.status())).append("\n");
 
         if (event.eventTimestamp() != null) {
-            long ageSeconds = Duration.between(event.eventTimestamp(), Instant.now()).getSeconds();
-            context.append("Age Minutes: ").append(Math.max(0, ageSeconds / 60)).append("\n");
+            long delaySeconds = Duration.between(event.eventTimestamp(), Instant.now()).getSeconds();
+            context.append("Delay Bucket: ").append(delayBucket(delaySeconds)).append("\n");
         }
 
         if (hasText(event.gateway())) {
-            context.append("Gateway: ").append(redact(event.gateway())).append("\n");
+            context.append("Gateway: ").append(redact(event.gateway()).toLowerCase(java.util.Locale.ROOT)).append("\n");
         }
         if (hasText(event.errorCode())) {
             context.append("Error Code: ").append(redact(event.errorCode())).append("\n");
@@ -72,6 +79,16 @@ public class FailureContextBuilder {
         v = EMAIL.matcher(v).replaceAll("[EMAIL]");
         v = UUID.matcher(v).replaceAll("[ID]");
         return LONG_DIGITS.matcher(v).replaceAll("[NUMBER]");
+    }
+
+    /** Coarse delay bucket: the exact number of seconds is noise for similarity, the order of magnitude is signal. */
+    static String delayBucket(long seconds) {
+        if (seconds < 60) return "<1m";
+        if (seconds < 300) return "1-5m";
+        if (seconds < 1800) return "5-30m";
+        if (seconds < 7200) return "30m-2h";
+        if (seconds < 86400) return "2h-1d";
+        return ">=1d";
     }
 
     private static String amountBand(BigDecimal amount) {
