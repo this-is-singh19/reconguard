@@ -20,6 +20,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
@@ -46,7 +47,8 @@ class UnresolvedTransactionSweeperTest {
     void setUp() {
         sweeper = new WindowUnresolvedTransactionSweeper(transactionRepository, failurePublisher, failureRepository, pendingLegRepository,
                 new io.reconguard.reconciliation.config.WindowProperties(null, null),
-                new io.reconguard.reconciliation.metrics.ReconMetrics(new io.micrometer.core.instrument.simple.SimpleMeterRegistry()));
+                new io.reconguard.reconciliation.metrics.ReconMetrics(new io.micrometer.core.instrument.simple.SimpleMeterRegistry()),
+                mock(org.springframework.transaction.PlatformTransactionManager.class));
     }
 
     @Test

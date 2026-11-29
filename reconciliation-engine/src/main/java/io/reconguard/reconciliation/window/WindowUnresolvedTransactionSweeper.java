@@ -15,7 +15,9 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
+import io.reconguard.reconciliation.tenant.SystemScope;
 import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 
@@ -39,6 +41,7 @@ public class WindowUnresolvedTransactionSweeper {
     private static final ObjectMapper JSON = new ObjectMapper().findAndRegisterModules();
     private static final String FAILURE_REASON = "Unmatched window expiration";
 
+    private final TransactionTemplate transactionTemplate;
     private final Duration expirationWindow;
     private final ReconMetrics metrics;
 
@@ -47,8 +50,10 @@ public class WindowUnresolvedTransactionSweeper {
                                               ReconciliationFailureRepository failureRepository,
                                               PendingLegRepository pendingLegRepository,
                                               WindowProperties windowProperties,
-                                              ReconMetrics metrics) {
+                                              ReconMetrics metrics,
+                                              PlatformTransactionManager transactionManager) {
         this.metrics = metrics;
+        this.transactionTemplate = new TransactionTemplate(transactionManager);
         this.expirationWindow = windowProperties.expiry();
         this.failureRepository = failureRepository;
         this.pendingLegRepository = pendingLegRepository;
@@ -65,11 +70,12 @@ public class WindowUnresolvedTransactionSweeper {
      * concurrently is not failed.
      */
     @Scheduled(fixedDelayString = "${reconguard.sweeper.interval-ms:60000}")
-    @Transactional
     public void sweepStaleUnresolvedTransactions() {
         long startNanos = System.nanoTime();
         try {
-            doSweep();
+            // G1.7: the sweeper works across tenants, so its transaction runs in system scope. The scope is read when
+            // the transaction begins, hence the explicit template instead of @Transactional on this method.
+            SystemScope.run(() -> transactionTemplate.executeWithoutResult(status -> doSweep()));
         } finally {
             metrics.sweepDuration(Duration.ofNanos(System.nanoTime() - startNanos));
         }

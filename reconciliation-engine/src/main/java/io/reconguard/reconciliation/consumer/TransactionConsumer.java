@@ -57,6 +57,20 @@ public class TransactionConsumer {
         log.info("Received transaction stream event from Kafka. TxId: {}, Type: {}",
                 event.transactionId(), event.type());
 
+        // G1.7: bind the tenant before any DB access, including the duplicate check below, so the transaction's
+        // row-level-security scope (app.tenant_id) is the event's tenant.
+        TenantContext.setTenantId(event.tenantId());
+        try {
+            processWithTenant(event);
+        } finally {
+            // ALWAYS clear the context after execution finishes to protect the (virtual) thread
+            TenantContext.clear();
+            log.debug("TenantContext cleared for consumer thread processing.");
+        }
+    }
+
+    private void processWithTenant(TransactionEvent event) {
+
         // 1. Evaluate the Atomic Idempotency Guard first
         if (!idempotencyGuard.checkAndClaim(event.tenantId(), event.transactionId())) {
             // A3.2: the Redis claim is only a fast path. The DB row is the authority. A claim without a row means
@@ -71,11 +85,6 @@ public class TransactionConsumer {
         }
 
         try {
-            // CRITICAL: Hydrate our execution context with this message's specific tenant ID.
-            // This ensures downstream database logic filters data accurately for this background thread.
-            TenantContext.setTenantId(event.tenantId());
-            log.debug("TenantContext successfully bound to ID: {}", event.tenantId());
-
             // PC.2: tenants FK must exist before the first leg of a new tenant is persisted
             tenantProvisioner.ensureTenant(event.tenantId());
             matchingEngineService.reconcile(event);
@@ -94,11 +103,6 @@ public class TransactionConsumer {
                 log.error("Failed to evict idempotency claim for TxId: {}", event.transactionId(), redisEx);
             }
             throw e;
-
-        } finally {
-            // ALWAYS clear the context pool after execution finishes to protect the thread
-            TenantContext.clear();
-            log.debug("TenantContext cleared for consumer thread processing.");
         }
     }
 }
