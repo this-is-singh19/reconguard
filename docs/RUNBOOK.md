@@ -76,6 +76,29 @@ docker exec -it reconguard-postgres psql -U reconguard_admin -d reconguard_db -c
 
 Rows that cannot be embedded stay NULL and are retried on the next start; similarity search ignores NULL rows. If the dimension check fails at startup, `reconguard.ai.embedding.dimension` does not match the `vector(768)` column (ADR 0018).
 
+## 6b. Reprocessing and backfill (G2.5)
+
+Use when legs were failed or dropped for a reason that is now fixed (config change, late settlement file, outage).
+
+**A. Replay one tenant and time range (preferred, safe to repeat).** As a `RECON_ADMIN` of the tenant:
+
+```bash
+curl -X POST http://localhost:8080/api/v1/admin/replays   -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json"   -d '{"from":"2026-03-01T00:00:00Z","to":"2026-03-02T00:00:00Z","replayId":"march-1-fix"}'
+```
+
+- Selects the tenant's UNRESOLVED and FAILED legs with event time in `[from, to)` (max 5000 per call; slice larger ranges). `"includeMatched":true` also selects MATCHED legs; they are dropped as duplicates, so it is a no-op that proves nothing changes.
+- FAILED legs are reopened as UNRESOLVED with a fresh SLA window, their old failure row and AI suggestion are closed, then every leg is re-published to `reconguard.transactions.raw` with message id `replay:<replayId>:<transactionId>`.
+- Idempotency: the engine inbox drops a message id it has seen, and a leg already MATCHED, LATE_MATCHED or FAILED-and-not-reopened is never reset. Repeating the call with the same `replayId` therefore only finishes what a failed call did not publish. A leg that still finds no counterpart fails again at its SLA, and its failure row is reopened.
+- A non-2xx answer after a Kafka error says how many legs were published; repeat with the same `replayId`.
+
+**B. Offset reset (events never stored, e.g. rejected before persistence).** Stop the engine consumers, then:
+
+```bash
+docker exec reconguard-kafka kafka-consumer-groups --bootstrap-server localhost:9092   --group reconguard-reconciliation-group --topic reconguard.transactions.raw   --reset-offsets --to-datetime 2026-03-01T00:00:00.000 --execute
+```
+
+Restart the engine. Events already processed are dropped by the inbox (G1.4); events that failed earlier are processed now. Resets the whole group, so it affects all tenants; prefer A for one tenant. Retention of the raw topic bounds how far back this goes.
+
 ## 7. Common problems
 
 | Symptom | Cause / fix |

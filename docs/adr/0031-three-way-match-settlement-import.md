@@ -15,6 +15,6 @@ Order and payment matched, but nothing checked that the money reached the bank. 
 - **Report:** `GET /api/v1/reconciliations/by-key/{correlationKey}/three-way` returns the state of the order, payment and settlement sides plus legs and group residual, and an overall status: FULLY_RECONCILED, AWAITING_SETTLEMENT, SETTLEMENT_RESIDUAL, FAILED, INCOMPLETE.
 
 ## Consequences
-- A settlement line that arrives before its payment is MATCHED stays pending and expires (known limitation of ADR 0025); the file can be re-imported with a new idempotency key after the payment matches, because the transaction id then already exists as FAILED and the late-match path (G1.2) does not apply to settlement legs. Operators should import settlements after payments settle.
+- A settlement line that arrives before its payment is MATCHED stays pending and expires (known limitation of ADR 0025). Import settlement files after the payments they settle; a FAILED settlement leg can be replayed with the G2.5 replay endpoint once the payment is matched.
 - Debit entries are all treated as fees; refunds and chargebacks come through the webhook path, not files.
 - Single-currency per group: settlement in another currency than the payment does not attach (FX stays out, ADR 0029).
