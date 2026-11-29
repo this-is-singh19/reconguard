@@ -92,14 +92,18 @@ services:
       requests: {cpu: 500m, memory: 1Gi}
       limits: {cpu: "2", memory: 2Gi}
 
-# Engine HPA (autoscaling/v2) on Kafka consumer lag.
-# REQUIRES: kafka-exporter + prometheus-adapter (or KEDA) exposing the external metric below.
+# Engine autoscaling on Kafka consumer lag (G1.9).
+# Default: KEDA ScaledObject with the Kafka scaler (needs KEDA installed; no exporter, no adapter rule).
+# Fallback (keda.enabled=false): plain HPA on an external metric, which REQUIRES kafka-exporter +
+# prometheus-adapter exposing the metric named below.
 # `metricName` MUST equal the name of the prometheus-adapter external rule, e.g.
 #   seriesQuery: kafka_consumergroup_lag{consumergroup="reconguard-reconciliation-group",topic="reconguard.transactions.raw"}
 #   name.as: kafka_consumergroup_lag ; metricsQuery: sum(<<.Series>>{<<.LabelMatchers>>})
 # Raw topic has 12 partitions (reconguard.kafka.raw-partitions): replicas above 12 sit idle.
 autoscaling:
   enabled: true
+  keda:
+    enabled: true
   minReplicas: 2
   maxReplicas: 12  # capped at raw topic partitions (12); pods above that would sit idle
   metricName: kafka_consumergroup_lag

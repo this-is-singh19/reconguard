@@ -77,4 +77,39 @@ class ResolutionSuggestionBuilderTest {
         assertThat(builder.buildSuggestion(event(), List.of(match(0.10))).isAutoApplied()).isFalse();
         assertThat(builder.buildSuggestion(event(), List.of()).isAutoApplied()).isFalse();
     }
+
+    private static VectorMatchProjection matchWithThreshold(double sim, Double threshold) {
+        VectorMatchProjection m = match(sim);
+        when(m.getConfidenceThreshold()).thenReturn(threshold);
+        return m;
+    }
+
+    @Test
+    void perIssueThresholdOverridesTheClassificationCutoff() {
+        // G1.9: this issue wants 0.60 instead of 0.75 to be AUTO_CLASSIFIED
+        assertThat(builder.buildSuggestion(event(), List.of(matchWithThreshold(0.65, 0.60))).getStatus())
+                .isEqualTo("AUTO_CLASSIFIED");
+        // and a stricter issue (0.85) turns a 0.80 match into NEEDS_REVIEW
+        assertThat(builder.buildSuggestion(event(), List.of(matchWithThreshold(0.80, 0.85))).getStatus())
+                .isEqualTo("NEEDS_REVIEW");
+    }
+
+    @Test
+    void overrideNeverLowersTheAutoResolveBar() {
+        assertThat(builder.buildSuggestion(event(), List.of(matchWithThreshold(0.80, 0.60))).getStatus())
+                .isEqualTo("AUTO_CLASSIFIED");
+        // a stricter issue raises both cutoffs: 0.92 is below its 0.95 bar, so it is not auto-resolved either
+        assertThat(builder.buildSuggestion(event(), List.of(matchWithThreshold(0.92, 0.95))).getStatus())
+                .isEqualTo("NEEDS_REVIEW");
+        assertThat(builder.buildSuggestion(event(), List.of(matchWithThreshold(0.96, 0.95))).getStatus())
+                .isEqualTo("AUTO_RESOLVED");
+    }
+
+    @Test
+    void nullOrNonPositiveOverrideUsesDefaults() {
+        assertThat(builder.buildSuggestion(event(), List.of(matchWithThreshold(0.80, null))).getStatus())
+                .isEqualTo("AUTO_CLASSIFIED");
+        assertThat(builder.buildSuggestion(event(), List.of(matchWithThreshold(0.70, 0.0))).getStatus())
+                .isEqualTo("NEEDS_REVIEW");
+    }
 }

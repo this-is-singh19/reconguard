@@ -19,9 +19,10 @@ All apps enable `management.endpoint.health.probes`: liveness `/actuator/health/
 readiness `/actuator/health/readiness`. Engine readiness includes db+redis; ai-worker includes db+aiWorker.
 
 ## Autoscaling
-Engine HPA (min 2, max 20) on external metric `kafka_consumergroup_lag` (group
-`reconguard-reconciliation-group`, topic `reconguard.transactions.raw`). Needs kafka-exporter and
-prometheus-adapter (or KEDA) exposing it; the metric name must match the adapter rule name.
+Engine scaling (min 2, max 12) on consumer lag (group `reconguard-reconciliation-group`, topic
+`reconguard.transactions.raw`) through a KEDA ScaledObject with the Kafka scaler (default,
+`autoscaling.keda.enabled=true`; KEDA must be installed). Fallback `keda.enabled=false`: plain HPA on external
+metric `kafka_consumergroup_lag`, which needs kafka-exporter and prometheus-adapter and a matching rule name.
 Raw topic has 12 partitions, so replicas above 12 idle until partitions are raised.
 
 ## Decision: namespaces

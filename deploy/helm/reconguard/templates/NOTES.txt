@@ -7,6 +7,11 @@ Required before pods become Ready (unless secrets.create=true, dev only):
   secret {{ .Values.secrets.redis.existingSecret }}   key: password
 {{- end }}
 
+{{- if .Values.autoscaling.keda.enabled }}
+Engine scales through the KEDA ScaledObject (Kafka scaler, lag per pod {{ .Values.autoscaling.targetAverageLagPerPod }}); KEDA must be installed.
+Check: kubectl get scaledobject {{ .Release.Name }}-engine -n {{ .Release.Namespace }}
+{{- else }}
 Engine HPA scales on external metric "{{ .Values.autoscaling.metricName }}": needs kafka-exporter
 plus prometheus-adapter (or KEDA) serving it, else the HPA shows <unknown> and stays at minReplicas.
 Check: kubectl get hpa {{ .Release.Name }}-engine -n {{ .Release.Namespace }}
+{{- end }}

@@ -1,4 +1,5 @@
-{{- if and .Values.autoscaling.enabled .Values.services.engine.enabled }}
+{{- /* Used only when KEDA is off; with KEDA the ScaledObject creates the HPA. */ -}}
+{{- if and .Values.autoscaling.enabled .Values.services.engine.enabled (not .Values.autoscaling.keda.enabled) }}
 {{- $ctx := dict "root" . "key" "engine" "svc" .Values.services.engine }}
 apiVersion: autoscaling/v2
 kind: HorizontalPodAutoscaler

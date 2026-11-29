@@ -42,13 +42,19 @@ public class ResolutionSuggestionBuilder {
         String reasoning;
         String suggestedAction;
 
-        if (similarityScore >= HIGH_CONFIDENCE_THRESHOLD) {
+        // G1.9: one global set (0.90 / 0.75). A known issue may raise or lower its own AUTO_CLASSIFIED cutoff via
+        // known_issues.confidence_threshold; the AUTO_RESOLVED bar is never lowered below 0.90.
+        double override = topMatch.getConfidenceThreshold() != null ? topMatch.getConfidenceThreshold() : 0.0;
+        double mediumThreshold = override > 0 && override <= 1 ? override : MEDIUM_CONFIDENCE_THRESHOLD;
+        double highThreshold = Math.max(HIGH_CONFIDENCE_THRESHOLD, mediumThreshold);
+
+        if (similarityScore >= highThreshold) {
             status = "AUTO_RESOLVED";
             reasoning = String.format("High confidence vector match (Score: %.4f) against pattern '%s' [%s]. %s",
                     similarityScore, topMatch.getPatternName(), topMatch.getIssueId(), topMatch.getDescription());
             suggestedAction = topMatch.getRecommendedAction();
 
-        } else if (similarityScore >= MEDIUM_CONFIDENCE_THRESHOLD) {
+        } else if (similarityScore >= mediumThreshold) {
             status = "AUTO_CLASSIFIED";
             reasoning = String.format("Moderate confidence vector match (Score: %.4f) against pattern '%s' [%s]. Manual confirmation advised.",
                     similarityScore, topMatch.getPatternName(), topMatch.getIssueId());
@@ -56,8 +62,8 @@ public class ResolutionSuggestionBuilder {
 
         } else {
             status = "NEEDS_REVIEW";
-            reasoning = String.format("Low confidence match (Score: %.4f) below minimum 0.75 threshold. Highest similarity was '%s'.",
-                    similarityScore, topMatch.getPatternName());
+            reasoning = String.format("Low confidence match (Score: %.4f) below minimum %.2f threshold. Highest similarity was '%s'.",
+                    similarityScore, mediumThreshold, topMatch.getPatternName());
             suggestedAction = "ESCALATE_TO_OPERATOR: Inspect missing pair event or gateway timeout parameters.";
         }
 

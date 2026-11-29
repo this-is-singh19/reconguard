@@ -1,0 +1,31 @@
+{{- if and .Values.autoscaling.enabled .Values.autoscaling.keda.enabled .Values.services.engine.enabled }}
+{{- $ctx := dict "root" . "key" "engine" "svc" .Values.services.engine }}
+# G1.9: KEDA's Kafka scaler reads consumer-group lag from the broker itself, so no kafka-exporter,
+# prometheus-adapter or custom external metric is needed. KEDA creates and owns the HPA.
+apiVersion: keda.sh/v1alpha1
+kind: ScaledObject
+metadata:
+  name: {{ include "reconguard.fullname" $ctx }}
+  labels:
+    {{- include "reconguard.labels" $ctx | nindent 4 }}
+spec:
+  scaleTargetRef:
+    apiVersion: apps/v1
+    kind: Deployment
+    name: {{ include "reconguard.fullname" $ctx }}
+  minReplicaCount: {{ .Values.autoscaling.minReplicas }}
+  maxReplicaCount: {{ .Values.autoscaling.maxReplicas }}
+  advanced:
+    horizontalPodAutoscalerConfig:
+      behavior:
+        scaleDown:
+          stabilizationWindowSeconds: 300
+  triggers:
+    - type: kafka
+      metadata:
+        bootstrapServers: {{ .Values.endpoints.kafkaBootstrap | quote }}
+        consumerGroup: {{ .Values.autoscaling.consumerGroup | quote }}
+        topic: {{ .Values.autoscaling.topic | quote }}
+        lagThreshold: {{ .Values.autoscaling.targetAverageLagPerPod | quote }}
+        # KEDA does not scale past the topic partition count unless allowIdleConsumers is set (ADR 0010).
+{{- end }}

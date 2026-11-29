@@ -30,6 +30,14 @@ public class KnownIssue {
     @Column(name = "recommended_action", nullable = false, columnDefinition = "TEXT")
     private String recommendedAction;
 
+    /** G1.9: null = global issue visible to every tenant; set = visible to that tenant only. */
+    @Column(name = "tenant_id", length = 64)
+    private String tenantId;
+
+    /** G1.9: optional per-issue override of the AUTO_CLASSIFIED cutoff (0.75). Null = use the default. */
+    @Column(name = "confidence_threshold", precision = 5, scale = 4)
+    private java.math.BigDecimal confidenceThreshold;
+
     @Column(name = "created_at")
     private Instant createdAt;
 

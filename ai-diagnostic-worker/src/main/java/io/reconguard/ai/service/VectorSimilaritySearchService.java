@@ -27,7 +27,7 @@ public class VectorSimilaritySearchService {
      *
      * @param embedding Float array vector returned by EmbeddingService
      * @param topK Number of nearest neighbors to retrieve
-     * @param tenantId Tenant ID for metric tag tracing
+     * @param tenantId failing transaction's tenant: its own issues plus global (tenant_id IS NULL) issues are searched
      * @return List of matching projections sorted descending by similarity score
      */
     @Transactional(readOnly = true)
@@ -43,7 +43,7 @@ public class VectorSimilaritySearchService {
             String vectorString = Arrays.toString(embedding);
 
             log.debug("Executing pgvector top-{} similarity search", topK);
-            List<VectorMatchProjection> matches = knownIssueRepository.findTopKSimilarIssues(vectorString, topK);
+            List<VectorMatchProjection> matches = knownIssueRepository.findTopKSimilarIssues(vectorString, topK, tenantId);
 
             log.info("Found {} vector matches in known_issues table", matches.size());
             matches.forEach(m -> log.debug("Match: IssueID={}, Category={}, Score={}",

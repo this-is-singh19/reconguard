@@ -19,14 +19,17 @@ public interface KnownIssueRepository extends JpaRepository<KnownIssue, String> 
                 k.category AS category,
                 k.description AS description,
                 k.recommended_action AS recommendedAction,
-                (1 - (k.embedding <=> CAST(:vector AS vector))) AS similarity
+                (1 - (k.embedding <=> CAST(:vector AS vector))) AS similarity,
+                k.confidence_threshold AS confidenceThreshold
             FROM known_issues k
             WHERE k.embedding IS NOT NULL
+              AND (k.tenant_id IS NULL OR k.tenant_id = :tenantId)
             ORDER BY k.embedding <=> CAST(:vector AS vector) ASC
             LIMIT :topK
             """, nativeQuery = true)
     List<VectorMatchProjection> findTopKSimilarIssues(
             @Param("vector") String vectorString,
-            @Param("topK") int topK
+            @Param("topK") int topK,
+            @Param("tenantId") String tenantId
     );
 }
