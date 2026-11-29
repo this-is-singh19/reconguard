@@ -1,0 +1,28 @@
+# Used by compose.full.yaml: the three apps run as compose services, so scrape them by service name.
+# The default monitoring/prometheus/prometheus.yml is for apps running on the host (host.docker.internal).
+global:
+  scrape_interval: 15s
+  evaluation_interval: 15s
+
+rule_files:
+  - /etc/prometheus/alert-rules.yml
+
+scrape_configs:
+  - job_name: ingestion-service
+    metrics_path: /actuator/prometheus
+    static_configs:
+      - targets: ['ingestion-service:8081']
+  - job_name: reconciliation-engine
+    metrics_path: /actuator/prometheus
+    static_configs:
+      - targets: ['reconciliation-engine:8080']
+  - job_name: ai-diagnostic-worker
+    metrics_path: /actuator/prometheus
+    static_configs:
+      - targets: ['ai-diagnostic-worker:8082']
+  - job_name: kafka-exporter
+    static_configs:
+      - targets: ['kafka-exporter:9308']
+  - job_name: prometheus
+    static_configs:
+      - targets: ['localhost:9090']

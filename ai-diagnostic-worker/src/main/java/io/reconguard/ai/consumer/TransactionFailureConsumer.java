@@ -64,8 +64,8 @@ public class TransactionFailureConsumer {
             containerFactory = "failureKafkaListenerContainerFactory"
     )
     public void consumeFailureEvent(TransactionFailureEvent event,
-                                    @Header(name = TransactionMdc.CORRELATION_HEADER, required = false) byte[] correlationHeader,
-                                    @Header(name = TransactionMdc.TRACEPARENT_HEADER, required = false) byte[] traceparentHeader) {
+                                    @Header(name = TransactionMdc.CORRELATION_HEADER, required = false) String correlationHeader,
+                                    @Header(name = TransactionMdc.TRACEPARENT_HEADER, required = false) String traceparentHeader) {
         try (TransactionMdc ignored = TransactionMdc.open(
                 event.tenantId(), event.orderId(), event.transactionId(), correlationHeader, traceparentHeader)) {
             processFailure(event);

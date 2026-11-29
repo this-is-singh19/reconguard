@@ -37,3 +37,17 @@ Returns one row `duplicate_matched`; expected 0.
 | - | - | 1000/s | 5m | NOT RUN | NOT RUN | NOT RUN | NOT RUN |
 
 NOT RUN: requires staging environment.
+
+### Local smoke runs (single laptop, Docker Desktop, compose.full stack) — NOT the acceptance test
+
+These only prove the script works end to end. They are not the 1,000/s / 5 min run.
+
+| Date | Path | Rate | Duration | p50 (ms) | p95 (ms) | Failed % | Notes |
+|------|------|------|----------|----------|----------|----------|-------|
+| 2026-11-28 | k6 on host via `host.docker.internal` | 20/s | 20s | 214 | 4041 | 1.8 | 30s client timeouts; k6 achieved ~7.8/s |
+| 2026-11-28 | k6 on host via `host.docker.internal` | 5/s | 15s | 18 | 30086 | 6.7 | IPv6 resolution stalls on the host path |
+| 2026-11-28 | k6 on compose network (`ingestion-service:8081`) | 5/s | 15s | 13 | 1418 | 0 | P99 threshold still crossed (max 2.3 s) |
+
+Duplicate-MATCHED check after the smoke runs: `duplicate_matched = 0`.
+
+Findings: the ingestion path waits synchronously for the Kafka ack on every request (`PUBLISH_WAIT` 20s), so single-broker latency on a laptop sets the floor. The P99 < 1 s target needs a real staging run. Use the compose-network path (or a Linux runner) to avoid the `host.docker.internal` IPv6 stall.
