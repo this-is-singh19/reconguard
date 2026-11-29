@@ -1,6 +1,6 @@
 # ADR 0017: Direct Kafka publish now, transactional outbox deferred
 
-- **Status:** Accepted (outbox planned, G2.1)
+- **Status:** Superseded by ADR 0028 (transactional outbox, G2.1) for engine failure events; ingestion still publishes directly
 - **Date:** 2026-11-29
 - **Source:** task F3
 

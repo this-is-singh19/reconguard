@@ -36,3 +36,5 @@ Format: Status / Context / Decision / Consequences. Status values:
 - [0029](0029-money-type-and-fx-as-of-event-time.md) Money type, FX as of event time (G2.2)
 - [0030](0030-per-tenant-config.md) Per-tenant rules in tenants.config (G2.3)
 - [0031](0031-three-way-match-settlement-import.md) Three-way match, settlement file import (G2.4)
+- [0032](0032-tenant-replay-from-db.md) Tenant replay from the database (G2.5)
+- [0033](0033-data-lifecycle.md) Data lifecycle: partitioning, retention, erasure (G2.6)

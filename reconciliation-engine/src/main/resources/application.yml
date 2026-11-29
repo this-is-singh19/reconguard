@@ -121,6 +121,18 @@ reconguard:
     max-amount-difference: 0.02
     max-time-window: 120s
 
+  # G2.6: retention deletes data, so it is off by default. Finished legs older than transactions-days are archived
+  # (archived_records) and deleted; inbox rows older than inbox-days are deleted (keep above topic retention).
+  retention:
+    enabled: false
+    archive-enabled: true
+    transactions-days: 365
+    inbox-days: 30
+  # G2.1: outbox relay. Published rows are purged after retention.
+  outbox:
+    interval-ms: 1000
+    retention: PT168H
+
   ai:
     provider: ollama
 

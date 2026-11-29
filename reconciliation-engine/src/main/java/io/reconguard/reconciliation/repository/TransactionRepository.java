@@ -102,4 +102,18 @@ WHERE t.id = :targetId AND t.tenantId = :tenantId AND t.status = 'UNRESOLVED'
     @Query("SELECT t FROM TransactionRecord t WHERE t.tenantId = :tenantId "
             + "AND COALESCE(t.correlationKey, t.orderId) = :key ORDER BY t.eventTimestamp ASC")
     List<TransactionRecord> findByCorrelation(@Param("tenantId") String tenantId, @Param("key") String key);
+
+    /** G2.5: legs of a tenant in an event-time range, filtered by status, oldest first. */
+    @Query("SELECT t FROM TransactionRecord t WHERE t.tenantId = :tenantId AND t.eventTimestamp >= :from "
+            + "AND t.eventTimestamp < :to AND t.status IN :statuses ORDER BY t.eventTimestamp ASC, t.id ASC")
+    List<TransactionRecord> findForReplay(@Param("tenantId") String tenantId, @Param("from") Instant from,
+                                          @Param("to") Instant to, @Param("statuses") java.util.Collection<String> statuses,
+                                          org.springframework.data.domain.Pageable page);
+
+    /** G2.5: a FAILED leg given another window. Status-guarded; returns rows changed. */
+    @Modifying(clearAutomatically = true, flushAutomatically = true)
+    @Query("UPDATE TransactionRecord t SET t.status = 'UNRESOLVED', t.expiresAt = :expiresAt, t.updatedAt = :updatedAt "
+            + "WHERE t.id = :id AND t.tenantId = :tenantId AND t.status = 'FAILED'")
+    int reopenFailed(@Param("id") String id, @Param("tenantId") String tenantId,
+                     @Param("expiresAt") Instant expiresAt, @Param("updatedAt") Instant updatedAt);
 }

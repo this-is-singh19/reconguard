@@ -153,7 +153,13 @@ public class WindowUnresolvedTransactionSweeper {
 
     /** Persists the failure row (A2.8) unless one already exists for (tenant, transaction). */
     private void recordFailure(TransactionRecord record, Instant timestamp) {
-        if (failureRepository.existsByTenantIdAndTransactionId(record.getTenantId(), record.getId())) {
+        var existing = failureRepository.findByTenantIdAndTransactionId(record.getTenantId(), record.getId());
+        if (existing.isPresent()) {
+            // G2.5: a replayed leg that fails again reopens its (resolved) failure row instead of adding a second one.
+            if (existing.get().isResolved()) {
+                existing.get().setResolved(false);
+                failureRepository.save(existing.get());
+            }
             return;
         }
         Map<String, Object> ctx = new LinkedHashMap<>();
