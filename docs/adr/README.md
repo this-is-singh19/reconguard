@@ -38,3 +38,4 @@ Format: Status / Context / Decision / Consequences. Status values:
 - [0031](0031-three-way-match-settlement-import.md) Three-way match, settlement file import (G2.4)
 - [0032](0032-tenant-replay-from-db.md) Tenant replay from the database (G2.5)
 - [0033](0033-data-lifecycle.md) Data lifecycle: partitioning, retention, erasure (G2.6)
+- [0034](0034-kafka-streams-windowed-join.md) Kafka Streams windowed join, optional (G3.1)
