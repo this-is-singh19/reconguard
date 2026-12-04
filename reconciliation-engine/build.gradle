@@ -43,6 +43,8 @@ dependencies {
     testImplementation 'org.springframework.kafka:spring-kafka-test'
     testImplementation 'org.apache.kafka:kafka-streams-test-utils'
     testImplementation 'org.springframework.security:spring-security-test'
+    // G6.2: property-based tests for matching invariants
+    testImplementation 'net.jqwik:jqwik:1.9.2'
 
     // Real-infrastructure integration tests (B3): Postgres+pgvector, Redis, Kafka via Testcontainers. Needs Docker.
     testImplementation 'org.springframework.boot:spring-boot-testcontainers'
