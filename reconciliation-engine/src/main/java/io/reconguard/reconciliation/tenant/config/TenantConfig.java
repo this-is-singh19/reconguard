@@ -68,6 +68,24 @@ public record TenantConfig(
                 gatewaySlaSeconds, autoResolveEnabled, enabledGateways, notifications);
     }
 
+    /** Copy with notification secrets masked, for API responses. */
+    public TenantConfig masked() {
+        return notifications == null ? this : withNotifications(notifications.masked());
+    }
+
+    /** Copy whose masked notification placeholders are replaced by the stored values. */
+    public TenantConfig keepingStoredSecrets(TenantConfig stored) {
+        if (notifications == null || stored == null) {
+            return this;
+        }
+        return withNotifications(notifications.keepingStoredSecrets(stored.notifications));
+    }
+
+    private TenantConfig withNotifications(NotificationConfig n) {
+        return new TenantConfig(amountTolerance, matchTimeWindowSeconds, gatewaySlaSeconds, autoResolveEnabled,
+                enabledGateways, n);
+    }
+
     /** Resolved value; call only on a config returned by {@link #resolved}. */
     @JsonIgnore
     public Duration matchTimeWindow() {

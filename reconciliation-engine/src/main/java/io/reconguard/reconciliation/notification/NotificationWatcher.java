@@ -16,7 +16,7 @@ import java.util.Map;
 
 /**
  * G5.7: polls tables written by other components (the AI worker's NEEDS_REVIEW suggestions, the DLQ consumer) and
- * raises one aggregated notification per tenant per poll. Watermarks are in memory: a restart skips history.
+ * raises one aggregated notification per tenant per poll. The watermark is persisted in {@code notification_cursor}, so a restart resumes where it stopped.
  */
 @Component
 public class NotificationWatcher {
@@ -27,6 +27,9 @@ public class NotificationWatcher {
     private final NotificationPublisher publisher;
     private final Clock clock;
     private final int dlqThreshold;
+    static final String CURSOR = "watcher";
+
+    private final Instant startedAt;
     private Instant lastPoll;
 
     @Autowired
@@ -40,14 +43,14 @@ public class NotificationWatcher {
         this.publisher = publisher;
         this.dlqThreshold = dlqThreshold;
         this.clock = clock;
-        this.lastPoll = clock.instant();
+        this.startedAt = clock.instant();
     }
 
     @Scheduled(fixedDelayString = "${reconguard.notifications.poll-interval-ms:60000}")
     public void poll() {
-        Instant from = lastPoll;
         Instant to = clock.instant();
         try {
+            Instant from = lastPoll != null ? lastPoll : loadCursor();
             for (Map<String, Object> r : query("resolution_suggestions", "status = 'NEEDS_REVIEW'", "created_at", from, to)) {
                 long n = ((Number) r.get("n")).longValue();
                 publisher.publish(new NotificationEvent((String) r.get("tenant_id"), NotificationEvent.Kind.NEEDS_REVIEW,
@@ -62,9 +65,23 @@ public class NotificationWatcher {
                             n + " records dead-lettered since " + from, to));
                 }
             }
+            saveCursor(to);
             lastPoll = to;
         } catch (RuntimeException e) {
             log.warn("Notification watcher poll failed; will retry same window", e);
+        }
+    }
+
+    private Instant loadCursor() {
+        List<Timestamp> rows = jdbc.queryForList("SELECT last_poll FROM notification_cursor WHERE name = ?",
+                Timestamp.class, CURSOR);
+        return rows == null || rows.isEmpty() || rows.get(0) == null ? startedAt : rows.get(0).toInstant();
+    }
+
+    private void saveCursor(Instant to) {
+        int updated = jdbc.update("UPDATE notification_cursor SET last_poll = ? WHERE name = ?", Timestamp.from(to), CURSOR);
+        if (updated == 0) {
+            jdbc.update("INSERT INTO notification_cursor (name, last_poll) VALUES (?, ?)", CURSOR, Timestamp.from(to));
         }
     }
 
