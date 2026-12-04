@@ -18,6 +18,11 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
+import io.reconguard.reconciliation.reporting.ReconciliationExportService;
+import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
+import org.springframework.web.servlet.mvc.method.annotation.StreamingResponseBody;
+
 import java.time.Instant;
 
 /** D2: tenant-scoped reconciliation views. The tenant is the JWT {@code tenantId} claim, never a parameter. */
@@ -30,9 +35,30 @@ public class ReconciliationController {
     private final ReconciliationManagementService service;
     private final AuthenticatedTenant tenant;
 
-    public ReconciliationController(ReconciliationManagementService service, AuthenticatedTenant tenant) {
+    private final ReconciliationExportService exporter;
+
+    public ReconciliationController(ReconciliationManagementService service, AuthenticatedTenant tenant,
+                                    ReconciliationExportService exporter) {
         this.service = service;
         this.tenant = tenant;
+        this.exporter = exporter;
+    }
+
+    @GetMapping("/reconciliations/export")
+    @PreAuthorize(Roles.CAN_READ)
+    @Operation(summary = "Stream the caller's reconciliations as CSV or JSON (format=csv|json)")
+    public ResponseEntity<StreamingResponseBody> export(
+            @RequestParam(defaultValue = "csv") String format,
+            @RequestParam(required = false) String status,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) Instant from,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) Instant to) {
+        ReconciliationExportService.validate(status, format, from, to);
+        String tenantId = tenant.currentTenantId();
+        StreamingResponseBody body = out -> exporter.export(tenantId, status, from, to, format, out);
+        return ResponseEntity.ok()
+                .contentType("csv".equals(format) ? MediaType.parseMediaType("text/csv") : MediaType.APPLICATION_JSON)
+                .header("Content-Disposition", "attachment; filename=\"reconciliations." + format + "\"")
+                .body(body);
     }
 
     @GetMapping("/reconciliations")
