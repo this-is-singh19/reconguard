@@ -20,9 +20,11 @@ public class FxRateRecord {
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
 
+    @org.hibernate.annotations.JdbcTypeCode(org.hibernate.type.SqlTypes.CHAR)
     @Column(name = "base_currency", nullable = false, length = 3)
     private String baseCurrency;
 
+    @org.hibernate.annotations.JdbcTypeCode(org.hibernate.type.SqlTypes.CHAR)
     @Column(name = "quote_currency", nullable = false, length = 3)
     private String quoteCurrency;
 

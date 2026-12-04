@@ -1,6 +1,6 @@
 package io.reconguard.reconciliation.management.service;
 
-import io.reconguard.ai.bootstrap.KnownIssueEmbeddingBootstrap;
+import io.reconguard.common.ai.KnownIssueText;
 import io.reconguard.reconciliation.management.dto.Dtos.KnownIssueRequest;
 import io.reconguard.reconciliation.management.dto.Dtos.KnownIssueView;
 import io.reconguard.reconciliation.management.service.ManagementExceptions.ConflictException;
@@ -56,7 +56,7 @@ public class KnownIssueService {
             throw new ConflictException("Known issue " + id + " already exists");
         }
 
-        float[] vector = embedder.embed(KnownIssueEmbeddingBootstrap.embeddingText(req.patternName(), req.description()));
+        float[] vector = embedder.embed(KnownIssueText.embeddingText(req.patternName(), req.description()));
         if (vector == null || vector.length != EMBEDDING_DIMENSION) {
             throw new EmbeddingUnavailableException("Embedding model returned "
                     + (vector == null ? 0 : vector.length) + " dimensions, expected " + EMBEDDING_DIMENSION, null);

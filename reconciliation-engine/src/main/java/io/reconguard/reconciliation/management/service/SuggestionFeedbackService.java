@@ -1,6 +1,6 @@
 package io.reconguard.reconciliation.management.service;
 
-import io.reconguard.ai.feedback.FeedbackStatsRepository;
+import io.reconguard.common.ai.FeedbackSql;
 import io.reconguard.reconciliation.management.service.ManagementExceptions.NotFoundException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
@@ -72,11 +72,14 @@ public class SuggestionFeedbackService {
     }
 
     public Stats stats(String tenantId) {
-        List<TierStats> tiers = jdbc.query(FeedbackStatsRepository.TIER_STATS_SQL, (rs, i) ->
-                        new FeedbackStatsRepository.TierStat(rs.getString("tenant_id"), rs.getString("tier"),
-                                rs.getLong("total"), rs.getLong("accepted")))
-                .stream().filter(s -> tenantId.equals(s.tenantId()))
-                .map(s -> new TierStats(s.tier(), s.total(), s.accepted(), s.acceptanceRate())).toList();
+        List<TierStats> tiers = jdbc.query(FeedbackSql.TIER_STATS_SQL, (rs, i) ->
+                        new Object[]{rs.getString("tenant_id"), rs.getString("tier"), rs.getLong("total"), rs.getLong("accepted")})
+                .stream().filter(r -> tenantId.equals(r[0]))
+                .map(r -> {
+                    long total = (Long) r[2];
+                    long accepted = (Long) r[3];
+                    return new TierStats((String) r[1], total, accepted, total == 0 ? 0.0 : (double) accepted / total);
+                }).toList();
         Double precision = tiers.stream().filter(t -> "AUTO_RESOLVED".equals(t.tier()))
                 .map(TierStats::acceptanceRate).findFirst().orElse(null);
         return new Stats(tiers, precision);

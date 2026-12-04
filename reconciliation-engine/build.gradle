@@ -7,8 +7,7 @@ plugins {
 dependencies {
     // Links your shared models from the common module
     implementation project(':common')
-    // A2.5 decision (PC.5): keep this dependency; engine scan excludes AI packages. Revisit only if shared classes are extracted.
-    implementation project(':ai-diagnostic-worker')
+    // A2.5: no dependency on :ai-diagnostic-worker; shared bits (embedding text, feedback SQL) live in :common.
 
     // Core Framework & Processing Engines
     implementation 'org.springframework.boot:spring-boot-starter-web'
