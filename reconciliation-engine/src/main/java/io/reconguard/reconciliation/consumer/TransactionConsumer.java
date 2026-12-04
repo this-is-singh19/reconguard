@@ -29,6 +29,14 @@ public class TransactionConsumer {
     /** G3.6: optional (absent in plain unit tests): per-tenant in-flight cap. */
     private TenantConcurrencyLimiter limiter;
 
+    /** G4.5: optional anomaly guard; observe-only. */
+    private io.reconguard.reconciliation.anomaly.AnomalyDetectionService anomalyGuard;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    public void setAnomalyGuard(io.reconguard.reconciliation.anomaly.AnomalyDetectionService anomalyGuard) {
+        this.anomalyGuard = anomalyGuard;
+    }
+
     public TransactionConsumer(MatchingEngineService matchingEngineService,
                                IdempotencyGuard idempotencyGuard,
                                TransactionRepository transactionRepository,
@@ -121,6 +129,13 @@ public class TransactionConsumer {
             // PC.2: tenants FK must exist before the first leg of a new tenant is persisted
             tenantProvisioner.ensureTenant(event.tenantId());
             matchingEngineService.reconcile(event);
+            if (anomalyGuard != null) {
+                try {
+                    anomalyGuard.observe(event, java.time.Instant.now());
+                } catch (RuntimeException ex) {
+                    log.warn("Anomaly guard failed (ignored): {}", ex.toString());
+                }
+            }
             log.info("Successfully processed transaction record: {}", event.transactionId());
 
         } catch (RuntimeException e) {
