@@ -22,6 +22,11 @@ public interface TransactionRepository extends JpaRepository<TransactionRecord, 
     @Query("SELECT t.status, COUNT(t) FROM TransactionRecord t WHERE t.tenantId = :tenantId GROUP BY t.status")
     List<Object[]> countByStatusForTenant(@Param("tenantId") String tenantId);
 
+    /** G5.5: value still open (UNRESOLVED or FAILED) per tenant and currency. Rows are [tenantId, currency, sum]. */
+    @Query("SELECT t.tenantId, t.currency, SUM(t.amount) FROM TransactionRecord t "
+            + "WHERE t.status IN ('UNRESOLVED','FAILED') GROUP BY t.tenantId, t.currency")
+    List<Object[]> amountAtRisk();
+
     java.util.Optional<TransactionRecord> findByIdAndTenantId(String id, String tenantId);
 
     /** Tenant-scoped existence check: a transaction id is only "seen" for the tenant that sent it (A3.12). */
