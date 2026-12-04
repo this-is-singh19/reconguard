@@ -1,0 +1,32 @@
+plugins {
+    id 'java'
+    id 'application'
+    id 'io.spring.dependency-management'
+}
+
+// G6.1: standalone traffic simulator CLI. Plain Java (no Spring runtime); signs and POSTs webhook events.
+dependencyManagement {
+    imports {
+        mavenBom 'org.springframework.boot:spring-boot-dependencies:3.5.16'
+    }
+}
+
+application {
+    mainClass = 'io.reconguard.simulator.SimulatorCli'
+}
+
+dependencies {
+    implementation project(':common')
+    implementation 'com.fasterxml.jackson.core:jackson-databind'
+    implementation 'com.fasterxml.jackson.datatype:jackson-datatype-jsr310'
+    // TransactionEvent carries jakarta.validation annotations
+    implementation 'jakarta.validation:jakarta.validation-api'
+
+    testImplementation 'org.junit.jupiter:junit-jupiter'
+    testImplementation 'org.assertj:assertj-core'
+    testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
+}
+
+tasks.named('test') {
+    useJUnitPlatform()
+}
