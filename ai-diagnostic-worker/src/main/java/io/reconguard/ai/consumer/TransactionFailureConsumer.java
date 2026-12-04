@@ -59,6 +59,14 @@ public class TransactionFailureConsumer {
         this.auditor = auditor;
     }
 
+    /** G4.8 optional RAG explainer (feature flag, default off); absent => no explanation. */
+    private io.reconguard.ai.rag.RagExplanationService ragService;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    public void setRagService(io.reconguard.ai.rag.RagExplanationService ragService) {
+        this.ragService = ragService;
+    }
+
     /** Without resilience wiring: direct embedding call, no parking queue (unit tests). */
     public TransactionFailureConsumer(
             FailureContextBuilder failureContextBuilder,
@@ -194,6 +202,11 @@ public class TransactionFailureConsumer {
             ResolutionSuggestion suggestion = suggestionBuilder.buildSuggestion(event, topMatches);
 
             failureId.ifPresent(suggestion::setFailureId);
+
+            // G4.8: advisory explanation only; computed after classification and never read back by it.
+            if (ragService != null) {
+                ragService.explainAsJson(failureContext, topMatches).ifPresent(suggestion::setAiExplanation);
+            }
 
             // 5. Persist diagnosis to PostgreSQL (deterministic id => redelivery upserts, A2.9)
             suggestionRepository.save(suggestion);
