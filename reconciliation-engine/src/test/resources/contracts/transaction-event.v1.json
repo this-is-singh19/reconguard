@@ -1,0 +1,1 @@
+{"transactionId":"tx-1","tenantId":"tenant-a","orderId":"order-7","monetaryAmount":{"value":12.50,"currency":"USD"},"type":"PAYMENT","timestamp":1.7672616E9,"gateway":"stripe","errorCode":null,"region":"EU","messageId":"m-1","correlationKey":"c-1"}
