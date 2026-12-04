@@ -47,3 +47,4 @@ Format: Status / Context / Decision / Consequences. Status values:
 - [0040](0040-rules-first-classification.md) Rules-first classification chain (G4.1)
 - [0041](0041-embedding-context-template-versioning.md) Embedding context template versioning (G4.2)
 - [0042](0042-suggestion-feedback-loop.md) Suggestion feedback loop and threshold calibration (G4.3)
+- [0045](0045-keycloak-identity-provider.md) Keycloak identity provider (G5.4)

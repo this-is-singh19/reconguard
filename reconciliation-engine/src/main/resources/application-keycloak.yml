@@ -1,0 +1,6 @@
+# G5.4: opt-in profile (SPRING_PROFILES_ACTIVE=keycloak) - verify management API tokens against the compose Keycloak.
+# Start it first: docker compose --profile idp up -d keycloak
+reconguard:
+  security:
+    jwt:
+      issuer-uri: ${RECONGUARD_JWT_ISSUER_URI:http://localhost:8180/realms/reconguard}

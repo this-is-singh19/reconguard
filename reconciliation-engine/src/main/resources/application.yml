@@ -148,6 +148,9 @@ reconguard:
   security:
     jwt:
       secret: ${RECONGUARD_JWT_SECRET:}
+      # G5.4: set to verify tokens against Keycloak (RS256 via JWKS) instead of the HS256 secret above
+      issuer-uri: ${RECONGUARD_JWT_ISSUER_URI:}
+      jwk-set-uri: ${RECONGUARD_JWT_JWK_SET_URI:}
 
   # D2: Ollama endpoint used to embed new known issues (engine builds no Spring AI model)
   management:

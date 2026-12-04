@@ -121,6 +121,20 @@ services:
       - ./monitoring/grafana/provisioning:/etc/grafana/provisioning:ro
       - ./grafana/dashboards:/var/lib/grafana/dashboards:ro
 
+  # G5.4: opt-in identity provider. docker compose --profile idp up -d keycloak  (admin console http://localhost:8180)
+  keycloak:
+    image: 'quay.io/keycloak/keycloak:25.0.6'
+    container_name: reconguard-keycloak
+    profiles: ['idp']
+    command: ['start-dev', '--http-port=8180', '--import-realm']
+    environment:
+      - 'KEYCLOAK_ADMIN=${KEYCLOAK_ADMIN:-admin}'
+      - 'KEYCLOAK_ADMIN_PASSWORD=${KEYCLOAK_ADMIN_PASSWORD:-admin}'
+    ports:
+      - '8180:8180'
+    volumes:
+      - ./config/keycloak/reconguard-realm.json:/opt/keycloak/data/import/reconguard-realm.json:ro
+
 volumes:
   pgdata:
   redisdata:

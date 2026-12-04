@@ -41,6 +41,8 @@ export RECONGUARD_JWT_SECRET=change-me-at-least-32-bytes-long-secret     # engin
 
 (PowerShell: `$env:NAME = "value"` and `.\gradlew.bat`.) Startup fails if the webhook secret or JWT secret is missing.
 
+Optional Keycloak IdP (G5.4): `docker compose --profile idp up -d keycloak`, then run the engine with `SPRING_PROFILES_ACTIVE=keycloak` (no JWT secret needed). See [ADR 0045](docs/adr/0045-keycloak-identity-provider.md).
+
 Whole stack in containers: `RECONGUARD_WEBHOOK_SECRET_DEFAULT=... docker compose -f compose.yaml -f compose.full.yaml up -d --build` (see header of `compose.full.yaml`).
 
 ## Send a signed event

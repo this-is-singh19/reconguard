@@ -18,6 +18,7 @@ import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.oauth2.jose.jws.MacAlgorithm;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.security.oauth2.jwt.JwtDecoder;
+import org.springframework.security.oauth2.jwt.JwtValidators;
 import org.springframework.security.oauth2.jwt.NimbusJwtDecoder;
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationConverter;
 import org.springframework.security.web.SecurityFilterChain;
@@ -63,6 +64,9 @@ public class SecurityConfig {
 
     @Bean
     JwtDecoder jwtDecoder(JwtProperties props) {
+        if (props.usesIdentityProvider()) {
+            return identityProviderDecoder(props);
+        }
         String secret = props.secret();
         if (secret == null || secret.getBytes(StandardCharsets.UTF_8).length < 32) {
             throw new IllegalStateException(
@@ -74,6 +78,15 @@ public class SecurityConfig {
                 .build();
     }
 
+    /** G5.4: RS256 verification via the IdP JWKS (lazy fetch, no network at startup); issuer checked when configured. */
+    static JwtDecoder identityProviderDecoder(JwtProperties props) {
+        NimbusJwtDecoder decoder = NimbusJwtDecoder.withJwkSetUri(props.resolvedJwkSetUri()).build();
+        if (props.issuerUri() != null && !props.issuerUri().isBlank()) {
+            decoder.setJwtValidator(JwtValidators.createDefaultWithIssuer(props.issuerUri()));
+        }
+        return decoder;
+    }
+
     static JwtAuthenticationConverter jwtAuthenticationConverter() {
         JwtAuthenticationConverter converter = new JwtAuthenticationConverter();
         converter.setJwtGrantedAuthoritiesConverter(SecurityConfig::rolesToAuthorities);
@@ -82,6 +95,11 @@ public class SecurityConfig {
 
     private static Collection<GrantedAuthority> rolesToAuthorities(Jwt jwt) {
         List<String> roles = jwt.getClaimAsStringList("roles");
+        if (roles == null && jwt.getClaim("realm_access") instanceof java.util.Map<?, ?> ra
+                && ra.get("roles") instanceof Collection<?> c) {
+            // G5.4: stock Keycloak tokens carry realm roles here when no "roles" mapper is applied
+            roles = c.stream().map(String::valueOf).toList();
+        }
         if (roles == null) {
             return List.of();
         }
