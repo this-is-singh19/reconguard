@@ -19,6 +19,10 @@ Delivered:
   and the Java record disagree on field names.
 - Schema Registry service in `compose.yaml` under profile `schema-registry` (off by default), compatibility BACKWARD.
 
+- Follow-up pass: `AvroEventCodec` (record <-> Avro binary, no Java class name in the payload) and opt-in
+  `AvroKafkaSerde` Kafka serializers/deserializers in `common`, round-trip tested. Registry-free; not wired to any
+  topic, consumers/producers still default to JSON.
+
 ## Not delivered (why)
 The producers and consumers still use JSON. Switching needs `kafka-avro-serializer` (served from Confluent's own
 Maven repository, not Maven Central), generated classes or GenericRecord mapping in three modules, a registry in
