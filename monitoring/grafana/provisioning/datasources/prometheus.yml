@@ -6,3 +6,13 @@ datasources:
     access: proxy
     url: http://prometheus:9090
     isDefault: true
+    jsonData:
+      # G5.6: exemplar trace_id links to the Zipkin datasource
+      exemplarTraceIdDestinations:
+        - name: trace_id
+          datasourceUid: zipkin
+  - name: Zipkin
+    uid: zipkin
+    type: zipkin
+    access: proxy
+    url: http://zipkin:9411

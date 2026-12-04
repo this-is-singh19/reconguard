@@ -77,6 +77,10 @@ management:
   metrics:
     tags:
       application: ${spring.application.name}
+    # G5.6: histogram buckets carry trace exemplars (Boot adds them when a tracer bean exists)
+    distribution:
+      percentiles-histogram:
+        http.server.requests: true
 
 # Diagnostic Log Profiles
 logging:

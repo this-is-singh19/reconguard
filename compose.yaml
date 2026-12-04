@@ -95,6 +95,10 @@ services:
   prometheus:
     image: 'prom/prometheus:v2.53.0'
     container_name: reconguard-prometheus
+    # G5.6: store exemplars (trace ids on histogram buckets) so Grafana can link to Zipkin
+    command:
+      - '--config.file=/etc/prometheus/prometheus.yml'
+      - '--enable-feature=exemplar-storage'
     ports:
       - '9090:9090'
     extra_hosts:
