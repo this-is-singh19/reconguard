@@ -12,7 +12,10 @@ import jakarta.servlet.http.HttpServletRequestWrapper;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
+import java.time.Clock;
 import java.time.Instant;
+import java.util.List;
+import org.springframework.beans.factory.annotation.Autowired;
 import java.util.LinkedHashMap;
 import java.util.Map;
 
@@ -21,10 +24,24 @@ public class HmacSecurityInterceptor implements HandlerInterceptor {
 
     private static final ObjectMapper PROBLEM_MAPPER = new ObjectMapper();
 
-    private final WebhookSecurityProperties securityProperties;
+    private final WebhookSecretStore secretStore;
+    private final WebhookReplayProperties replay;
+    private final Clock clock;
 
+    @Autowired
+    public HmacSecurityInterceptor(WebhookSecretStore secretStore, WebhookReplayProperties replay) {
+        this(secretStore, replay, Clock.systemUTC());
+    }
+
+    public HmacSecurityInterceptor(WebhookSecretStore secretStore, WebhookReplayProperties replay, Clock clock) {
+        this.secretStore = secretStore;
+        this.replay = replay;
+        this.clock = clock;
+    }
+
+    /** Convenience: static secrets only, no replay enforcement unless the client sends X-Timestamp. */
     public HmacSecurityInterceptor(WebhookSecurityProperties securityProperties) {
-        this.securityProperties = securityProperties;
+        this(new WebhookSecretStore(securityProperties), WebhookReplayProperties.defaults(), Clock.systemUTC());
     }
 
     @Override
@@ -49,19 +66,42 @@ public class HmacSecurityInterceptor implements HandlerInterceptor {
         }
 
         // The tenant is set by TenantInterceptor, which runs first. That tenant's secret verifies the body (A4.1).
-        String webhookSecret = securityProperties.secretFor(TenantContext.getTenantId());
-        if (webhookSecret == null) {
+        List<String> secrets = secretStore.activeSecrets(TenantContext.getTenantId());
+        if (secrets.isEmpty()) {
             writeProblem(response, HttpStatus.UNAUTHORIZED, "Unknown Tenant",
                     "No webhook secret is configured for this tenant", "unknown-tenant");
             return false;
         }
 
+        // G5.1 replay window: signature covers "timestamp.body" and the timestamp must be fresh.
         String body = new String(wrapper.getCachedBody(), StandardCharsets.UTF_8);
-        String expectedSignature = HmacUtils.calculateHmac(body, webhookSecret);
+        String payload = body;
+        String ts = request.getHeader("X-Timestamp");
+        if ((ts != null && !ts.isBlank()) || replay.requireTimestamp()) {
+            long epoch;
+            try {
+                epoch = Long.parseLong(ts == null ? "" : ts.trim());
+            } catch (NumberFormatException e) {
+                writeProblem(response, HttpStatus.UNAUTHORIZED, "Invalid Timestamp",
+                        "Missing or invalid X-Timestamp header (epoch seconds)", "invalid-timestamp");
+                return false;
+            }
+            if (Math.abs(clock.instant().getEpochSecond() - epoch) > replay.toleranceSeconds()) {
+                writeProblem(response, HttpStatus.UNAUTHORIZED, "Timestamp Outside Replay Window",
+                        "X-Timestamp is outside the allowed window", "replay-window");
+                return false;
+            }
+            payload = ts.trim() + "." + body;
+        }
 
-        // Constant-time comparison to mitigate timing attacks
-        if (!MessageDigest.isEqual(expectedSignature.getBytes(StandardCharsets.UTF_8),
-                incomingSignature.trim().toLowerCase().getBytes(StandardCharsets.UTF_8))) {
+        // Two secrets may be active during rotation; accept a match against any (constant-time per compare).
+        byte[] incoming = incomingSignature.trim().toLowerCase().getBytes(StandardCharsets.UTF_8);
+        boolean matched = false;
+        for (String secret : secrets) {
+            byte[] expected = HmacUtils.calculateHmac(payload, secret).getBytes(StandardCharsets.UTF_8);
+            matched |= MessageDigest.isEqual(expected, incoming);
+        }
+        if (!matched) {
             writeProblem(response, HttpStatus.FORBIDDEN, "HMAC verification failed",
                     "Invalid webhook signature", "hmac-failure");
             return false;

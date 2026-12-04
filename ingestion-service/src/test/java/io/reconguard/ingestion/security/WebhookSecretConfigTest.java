@@ -11,14 +11,14 @@ import static org.assertj.core.api.Assertions.assertThat;
 /** A4.1: webhook secrets are per tenant and there is no default. Startup fails unless they are set explicitly. */
 class WebhookSecretConfigTest {
 
-    @EnableConfigurationProperties(WebhookSecurityProperties.class)
+    @EnableConfigurationProperties({WebhookSecurityProperties.class, WebhookReplayProperties.class})
     static class Config {
     }
 
     // PropertyPlaceholderAutoConfiguration makes unresolved ${...} strict, as in a real Boot app.
     private final ApplicationContextRunner runner = new ApplicationContextRunner()
             .withConfiguration(AutoConfigurations.of(PropertyPlaceholderAutoConfiguration.class))
-            .withUserConfiguration(Config.class, HmacSecurityInterceptor.class);
+            .withUserConfiguration(Config.class, WebhookSecretStore.class, HmacSecurityInterceptor.class);
 
     @Test
     void failsFastWhenNoSecretConfigured() {
