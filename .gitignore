@@ -57,3 +57,4 @@ reconguard_architecture.pdf
 .env
 .env.*
 !.env.example
+.jqwik-database
