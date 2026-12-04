@@ -8,6 +8,8 @@ import org.apache.kafka.clients.producer.ProducerRecord;
 import org.apache.kafka.common.header.Header;
 import org.apache.kafka.common.header.internals.RecordHeader;
 import org.slf4j.MDC;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.kafka.core.KafkaTemplate;
 import org.springframework.kafka.support.SendResult;
 import org.springframework.stereotype.Component;
@@ -23,7 +25,7 @@ import java.util.concurrent.TimeoutException;
 @Component
 public class TransactionProducer {
 
-    private static final String TOPIC_NAME = "reconguard.transactions.raw";
+    static final String DEFAULT_TOPIC = "reconguard.transactions.raw";
     static final String TENANT_HEADER = "X-Tenant-Id";
 
     /**
@@ -35,8 +37,17 @@ public class TransactionProducer {
 
     private final KafkaTemplate<String, TransactionEvent> kafkaTemplate;
 
+    private final String topicName;
+
     public TransactionProducer(KafkaTemplate<String, TransactionEvent> kafkaTemplate) {
+        this(kafkaTemplate, DEFAULT_TOPIC);
+    }
+
+    @Autowired
+    public TransactionProducer(KafkaTemplate<String, TransactionEvent> kafkaTemplate,
+                               @Value("${reconguard.topics.raw-transactions:" + DEFAULT_TOPIC + "}") String topicName) {
         this.kafkaTemplate = kafkaTemplate;
+        this.topicName = topicName;
     }
 
     /**
@@ -57,11 +68,11 @@ public class TransactionProducer {
 
         try {
             SendResult<String, TransactionEvent> result = kafkaTemplate
-                    .send(new ProducerRecord<>(TOPIC_NAME, null, messageKey, event, headers))
+                    .send(new ProducerRecord<>(topicName, null, messageKey, event, headers))
                     .get(PUBLISH_WAIT.toMillis(), java.util.concurrent.TimeUnit.MILLISECONDS);
 
             log.info("Delivered to Kafka topic [{}], partition [{}], offset [{}], TxId: {}",
-                    TOPIC_NAME, result.getRecordMetadata().partition(),
+                    topicName, result.getRecordMetadata().partition(),
                     result.getRecordMetadata().offset(), event.transactionId());
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
