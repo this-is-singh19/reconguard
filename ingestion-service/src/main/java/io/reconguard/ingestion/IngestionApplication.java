@@ -7,7 +7,7 @@ import org.springframework.boot.context.properties.EnableConfigurationProperties
 import org.springframework.context.annotation.ComponentScan;
 
 @SpringBootApplication
-@EnableConfigurationProperties(WebhookSecurityProperties.class)
+@EnableConfigurationProperties({WebhookSecurityProperties.class, io.reconguard.ingestion.security.WebhookReplayProperties.class})
 // Scans the local ingestion package AND pulls in the shared components (like TenantInterceptor) from common
 @ComponentScan(basePackages = {
         "io.reconguard.ingestion",

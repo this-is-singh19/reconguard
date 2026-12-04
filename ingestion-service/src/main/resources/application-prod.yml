@@ -15,3 +15,8 @@ spring:
       password: ${REDIS_PASSWORD}
       ssl:
         enabled: true
+
+reconguard:
+  webhook:
+    # G5.1: signature over "timestamp.body", +/-5 min replay window enforced in prod
+    require-timestamp: true
