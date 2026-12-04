@@ -34,14 +34,14 @@ public class TenantConfigController {
     @PreAuthorize(Roles.CAN_READ)
     @Operation(summary = "Stored overrides (unset fields use the global defaults)")
     public TenantConfig get() {
-        return service.getStored(authenticatedTenant.currentTenantId());
+        return service.getStored(authenticatedTenant.currentTenantId()).masked();
     }
 
     @GetMapping("/effective")
     @PreAuthorize(Roles.CAN_READ)
     @Operation(summary = "Effective rules after applying global defaults")
     public TenantConfig effective() {
-        return service.get(authenticatedTenant.currentTenantId());
+        return service.get(authenticatedTenant.currentTenantId()).masked();
     }
 
     @PutMapping
@@ -49,9 +49,10 @@ public class TenantConfigController {
     @Operation(summary = "Replace the tenant's overrides; invalid values answer 400")
     public TenantConfig put(@RequestBody TenantConfig config) {
         String tenant = authenticatedTenant.currentTenantId();
-        if (!service.update(tenant, config)) {
+        TenantConfig toStore = config.keepingStoredSecrets(service.getStored(tenant));
+        if (!service.update(tenant, toStore)) {
             throw new NotFoundException("Unknown tenant " + tenant);
         }
-        return config;
+        return toStore.masked();
     }
 }
