@@ -58,3 +58,8 @@ reconguard_architecture.pdf
 .env.*
 !.env.example
 .jqwik-database
+
+### Dashboard (G5.10b)
+dashboard/node_modules/
+dashboard/dist/
+dashboard/.angular/

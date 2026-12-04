@@ -42,6 +42,7 @@ public class SecurityConfig {
     @Bean
     SecurityFilterChain managementSecurityFilterChain(HttpSecurity http, ObjectMapper mapper) throws Exception {
         http
+                .cors(org.springframework.security.config.Customizer.withDefaults())
                 .csrf(AbstractHttpConfigurer::disable)
                 .sessionManagement(s -> s.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .authorizeHttpRequests(a -> a
