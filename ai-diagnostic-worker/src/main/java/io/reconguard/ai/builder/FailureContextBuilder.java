@@ -16,7 +16,8 @@ public class FailureContextBuilder {
      * so embeddings from an older template can be found and re-embedded. Bump on any change to the emitted text.
      * v1: exact "Age Minutes"; v2: bucketed "Delay Bucket", gateway normalised to lower case.
      */
-    public static final int CONTEXT_VERSION = 2;
+    public static final int CONTEXT_VERSION =
+            io.reconguard.common.ai.EmbeddingVersions.FAILURE_CONTEXT_VERSION;
 
     /**
      * Builds a structured text representation of a transaction failure suitable
