@@ -122,4 +122,18 @@ WHERE t.id = :targetId AND t.tenantId = :tenantId AND t.status = 'UNRESOLVED'
             + "WHERE t.id = :id AND t.tenantId = :tenantId AND t.status = 'FAILED'")
     int reopenFailed(@Param("id") String id, @Param("tenantId") String tenantId,
                      @Param("expiresAt") Instant expiresAt, @Param("updatedAt") Instant updatedAt);
+
+    /** G5.8: streamed (cursor) tenant export; caller must be inside a read-only transaction and close the stream. */
+    @QueryHints(@QueryHint(name = "org.hibernate.fetchSize", value = "500"))
+    @Query("SELECT t FROM TransactionRecord t WHERE t.tenantId = :tenantId AND (:status IS NULL OR t.status = :status) "
+            + "AND t.eventTimestamp >= COALESCE(:from, t.eventTimestamp) AND t.eventTimestamp <= COALESCE(:to, t.eventTimestamp) "
+            + "ORDER BY t.eventTimestamp ASC, t.id ASC")
+    java.util.stream.Stream<TransactionRecord> streamForExport(@Param("tenantId") String tenantId,
+                                                               @Param("status") String status,
+                                                               @Param("from") Instant from, @Param("to") Instant to);
+
+    /** G5.8: per-tenant status counts of legs by event time in [from, to). Rows are [tenantId, status, count]. */
+    @Query("SELECT t.tenantId, t.status, COUNT(t) FROM TransactionRecord t WHERE t.eventTimestamp >= :from "
+            + "AND t.eventTimestamp < :to GROUP BY t.tenantId, t.status")
+    List<Object[]> countByTenantAndStatusBetween(@Param("from") Instant from, @Param("to") Instant to);
 }

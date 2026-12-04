@@ -73,6 +73,8 @@ class ManagementApiWebTest {
     ReconciliationManagementService reconciliations;
     @MockBean
     KnownIssueService knownIssues;
+    @MockBean
+    io.reconguard.reconciliation.reporting.ReconciliationExportService exporter;
 
     private static RequestPostProcessor as(String tenant, String... roles) {
         return jwt().jwt(j -> j.claim("tenantId", tenant))
