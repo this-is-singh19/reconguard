@@ -4,6 +4,7 @@ import io.reconguard.common.model.TransactionEvent;
 import org.apache.kafka.clients.producer.ProducerRecord;
 import org.apache.kafka.common.header.Header;
 import org.apache.kafka.common.header.internals.RecordHeader;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Profile;
 import org.springframework.http.ResponseEntity;
 import org.springframework.kafka.core.KafkaTemplate;
@@ -23,8 +24,12 @@ public class TestTransactionController {
 
     private final KafkaTemplate<String, TransactionEvent> kafkaTemplate;
 
-    public TestTransactionController(KafkaTemplate<String, TransactionEvent> kafkaTemplate) {
+    private final String rawTopic;
+
+    public TestTransactionController(KafkaTemplate<String, TransactionEvent> kafkaTemplate,
+                                     @Value("${reconguard.topics.raw-transactions}") String rawTopic) {
         this.kafkaTemplate = kafkaTemplate;
+        this.rawTopic = rawTopic;
     }
 
     @PostMapping
@@ -33,8 +38,8 @@ public class TestTransactionController {
         // Same key as ingestion (tenant:order) so both legs of an order land on one partition (A3.4)
         String key = event.tenantId() + ":" + event.orderId();
         List<Header> headers = List.of(new RecordHeader("X-Tenant-Id", event.tenantId().getBytes(StandardCharsets.UTF_8)));
-        kafkaTemplate.send(new ProducerRecord<>("reconguard.transactions.raw", null, key, event, headers));
+        kafkaTemplate.send(new ProducerRecord<>(rawTopic, null, key, event, headers));
 
-        return ResponseEntity.ok("Event published to Kafka topic: reconguard.transactions.raw");
+        return ResponseEntity.ok("Event published to Kafka topic: " + rawTopic);
     }
 }
