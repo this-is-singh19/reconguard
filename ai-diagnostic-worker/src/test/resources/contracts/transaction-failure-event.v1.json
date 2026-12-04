@@ -1,0 +1,1 @@
+{"transactionId":"tx-1","tenantId":"tenant-a","orderId":"order-7","amount":12.50,"currency":"USD","status":"FAILED","failureReason":"Unmatched window expiration","eventTimestamp":1.7672616E9,"gateway":"stripe","errorCode":null,"region":"EU"}
