@@ -29,7 +29,8 @@ public class KnownIssueEmbeddingBootstrap implements ApplicationRunner {
      * G4.2: version of {@link #embeddingText}. Rows whose known_issues.context_version differs are re-embedded at
      * startup. Bump together with any change to embeddingText.
      */
-    public static final int TEXT_VERSION = 1;
+    public static final int TEXT_VERSION =
+            io.reconguard.common.ai.EmbeddingVersions.KNOWN_ISSUE_TEXT_VERSION;
 
     private final JdbcTemplate jdbc;
     private final DataSource dataSource;
