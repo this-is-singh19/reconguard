@@ -51,4 +51,8 @@ dependencies {
 
 tasks.named('test') {
     useJUnitPlatform()
+    // G4.7: forward the offline-evaluation opt-in/threshold system properties to the test JVM
+    System.properties.each { k, v ->
+        if (k.toString().startsWith('reconguard.eval.')) systemProperty k.toString(), v
+    }
 }
