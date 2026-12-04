@@ -2,6 +2,7 @@ package io.reconguard.ai.service;
 
 import io.reconguard.ai.dto.VectorMatchProjection;
 import io.reconguard.ai.domain.ResolutionSuggestion;
+import io.reconguard.common.ai.AutoResolveGuardrails;
 import io.reconguard.common.event.TransactionFailureEvent;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
@@ -49,6 +50,7 @@ public class ResolutionSuggestionBuilder {
         String status;
         String reasoning;
         String suggestedAction;
+        boolean dryRun = false;
 
         // G1.9: one global set (0.90 / 0.75). A known issue may raise or lower its own AUTO_CLASSIFIED cutoff via
         // known_issues.confidence_threshold; the AUTO_RESOLVED bar is never lowered below 0.90.
@@ -64,10 +66,19 @@ public class ResolutionSuggestionBuilder {
                     similarityScore, topMatch.getPatternName(), topMatch.getIssueId());
             suggestedAction = "REVIEW_RECOMMENDED: " + topMatch.getRecommendedAction();
 
+        } else if (similarityScore >= highThreshold && !AutoResolveGuardrails.isSafe(topMatch.getRecommendedAction())) {
+            // G4.4: only allow-listed, reversible actions are auto-applied; anything else (money-moving) needs approval.
+            status = "AUTO_CLASSIFIED";
+            reasoning = String.format("High confidence vector match (Score: %.4f) against pattern '%s' [%s]; action is not on the auto-resolve allow-list, human approval required.",
+                    similarityScore, topMatch.getPatternName(), topMatch.getIssueId());
+            suggestedAction = "APPROVAL_REQUIRED: " + topMatch.getRecommendedAction();
+
         } else if (similarityScore >= highThreshold) {
             status = "AUTO_RESOLVED";
-            reasoning = String.format("High confidence vector match (Score: %.4f) against pattern '%s' [%s]. %s",
-                    similarityScore, topMatch.getPatternName(), topMatch.getIssueId(), topMatch.getDescription());
+            dryRun = autoResolvePolicy != null && autoResolvePolicy.isDryRun(event.tenantId());
+            reasoning = String.format("%sHigh confidence vector match (Score: %.4f) against pattern '%s' [%s]. %s",
+                    dryRun ? "[DRY-RUN: not applied] " : "", similarityScore, topMatch.getPatternName(),
+                    topMatch.getIssueId(), topMatch.getDescription());
             suggestedAction = topMatch.getRecommendedAction();
 
         } else if (similarityScore >= mediumThreshold) {
@@ -90,7 +101,7 @@ public class ResolutionSuggestionBuilder {
         suggestion.setMatchedIssueId(topMatch.getIssueId());
         suggestion.setConfidenceScore(formattedScore);
         suggestion.setStatus(status);
-        suggestion.setAutoApplied("AUTO_RESOLVED".equals(status));
+        suggestion.setAutoApplied("AUTO_RESOLVED".equals(status) && !dryRun);
         suggestion.setClassifier("VECTOR");
         suggestion.setReasoning(reasoning);
         suggestion.setSuggestedAction(suggestedAction);

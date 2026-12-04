@@ -2,6 +2,7 @@ package io.reconguard.reconciliation.management.api;
 
 import io.reconguard.reconciliation.management.security.AuthenticatedTenant;
 import io.reconguard.reconciliation.management.security.Roles;
+import io.reconguard.reconciliation.management.service.AutoResolveUndoService;
 import io.reconguard.reconciliation.management.service.SuggestionFeedbackService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
@@ -29,11 +30,17 @@ public class SuggestionFeedbackController {
     public record FeedbackRequest(String verdict, String correctedIssueId, String comment) {
     }
 
+    public record UndoRequest(String reason) {
+    }
+
     private final SuggestionFeedbackService service;
     private final AuthenticatedTenant tenant;
+    private final AutoResolveUndoService undoService;
 
-    public SuggestionFeedbackController(SuggestionFeedbackService service, AuthenticatedTenant tenant) {
+    public SuggestionFeedbackController(SuggestionFeedbackService service, AuthenticatedTenant tenant,
+                                        AutoResolveUndoService undoService) {
         this.service = service;
+        this.undoService = undoService;
         this.tenant = tenant;
     }
 
@@ -44,6 +51,14 @@ public class SuggestionFeedbackController {
     public void submit(@PathVariable String suggestionId, @RequestBody FeedbackRequest body) {
         service.submit(tenant.currentTenantId(), suggestionId, body.verdict(), body.correctedIssueId(),
                 body.comment(), actor());
+    }
+
+    @PostMapping("/{suggestionId}/undo-auto-resolve")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    @PreAuthorize(Roles.CAN_WRITE)
+    @Operation(summary = "G4.4: undo an auto-applied suggestion (reopens the failure, audited); 409 if not auto-applied")
+    public void undoAutoResolve(@PathVariable String suggestionId, @RequestBody(required = false) UndoRequest body) {
+        undoService.undo(tenant.currentTenantId(), suggestionId, actor(), body == null ? null : body.reason());
     }
 
     @GetMapping("/feedback/stats")

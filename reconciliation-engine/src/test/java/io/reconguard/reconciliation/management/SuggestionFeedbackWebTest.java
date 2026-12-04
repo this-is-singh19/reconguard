@@ -45,6 +45,18 @@ class SuggestionFeedbackWebTest {
     MockMvc mvc;
     @MockBean
     SuggestionFeedbackService service;
+    @MockBean
+    io.reconguard.reconciliation.management.service.AutoResolveUndoService undoService;
+
+    @Test
+    void undoAutoResolveIsAdminOnlyAndTenantScoped() throws Exception {
+        mvc.perform(post("/api/v1/suggestions/sug-1/undo-auto-resolve").with(as("t1", "RECON_ADMIN"))
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"reason\":\"wrong\"}"))
+                .andExpect(status().isNoContent());
+        verify(undoService).undo(eq("t1"), eq("sug-1"), any(), eq("wrong"));
+        mvc.perform(post("/api/v1/suggestions/sug-1/undo-auto-resolve").with(as("t1", "RECON_VIEWER")))
+                .andExpect(status().isForbidden());
+    }
 
     private static RequestPostProcessor as(String tenant, String... roles) {
         return jwt().jwt(j -> j.claim("tenantId", tenant))

@@ -51,6 +51,14 @@ public class TransactionFailureConsumer {
         this.ruleClassifier = ruleClassifier;
     }
 
+    /** G4.4 audit trail for auto-resolve decisions; absent in unit tests. */
+    private io.reconguard.ai.service.AutoResolveAuditor auditor;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    public void setAuditor(io.reconguard.ai.service.AutoResolveAuditor auditor) {
+        this.auditor = auditor;
+    }
+
     /** Without resilience wiring: direct embedding call, no parking queue (unit tests). */
     public TransactionFailureConsumer(
             FailureContextBuilder failureContextBuilder,
@@ -193,6 +201,9 @@ public class TransactionFailureConsumer {
             // AUTO_RESOLVED: flag the failure resolved. No transaction status change or money movement (G4.4).
             if (suggestion.isAutoApplied()) {
                 failureRecords.markResolved(event.tenantId(), event.transactionId());
+            }
+            if (auditor != null && "AUTO_RESOLVED".equals(suggestion.getStatus())) {
+                auditor.record(suggestion); // AUTO_RESOLVE_APPLIED or AUTO_RESOLVE_DRY_RUN (G4.4)
             }
 
             // 6. Record success and outcome metrics
