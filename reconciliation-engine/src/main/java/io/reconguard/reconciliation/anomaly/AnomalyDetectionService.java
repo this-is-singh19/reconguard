@@ -6,8 +6,11 @@ import io.reconguard.common.model.TransactionEventType;
 import io.reconguard.reconciliation.anomaly.AnomalyEvent.Kind;
 import io.reconguard.reconciliation.anomaly.AnomalyEvent.Severity;
 import io.reconguard.reconciliation.audit.AuditService;
+import io.reconguard.reconciliation.notification.NotificationEvent;
+import io.reconguard.reconciliation.notification.NotificationPublisher;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 
@@ -42,10 +45,19 @@ public class AnomalyDetectionService {
     private final MeterRegistry registry;
     private final Map<String, TenantState> states = new ConcurrentHashMap<>();
 
+    private final NotificationPublisher notifications;
+
     public AnomalyDetectionService(JdbcTemplate jdbc, AuditService audit, MeterRegistry registry) {
+        this(jdbc, audit, registry, null);
+    }
+
+    @Autowired
+    public AnomalyDetectionService(JdbcTemplate jdbc, AuditService audit, MeterRegistry registry,
+                                   NotificationPublisher notifications) {
         this.jdbc = jdbc;
         this.audit = audit;
         this.registry = registry;
+        this.notifications = notifications;
     }
 
     /** Evaluate one inbound event. Returns detections (already recorded). */
@@ -118,7 +130,7 @@ public class AnomalyDetectionService {
         return List.of(ev);
     }
 
-    void record(AnomalyEvent a) {
+    public void record(AnomalyEvent a) {
         registry.counter(METRIC, "tenant", a.tenantId(), "kind", a.kind().name()).increment();
         try {
             jdbc.update("INSERT INTO anomalies (tenant_id, kind, severity, score, details) VALUES (?, ?, ?, ?, ?)",
@@ -126,6 +138,10 @@ public class AnomalyDetectionService {
             audit.record(a.tenantId(), "anomaly-guard", ACTION, "anomaly", a.kind().name(), a.details());
         } catch (RuntimeException ex) {
             log.warn("Could not persist anomaly {} for tenant {}", a.kind(), a.tenantId(), ex);
+        }
+        if (notifications != null) {
+            notifications.publish(new NotificationEvent(a.tenantId(), NotificationEvent.Kind.ANOMALY,
+                    a.severity().name(), "Anomaly: " + a.kind(), a.details(), a.detectedAt()));
         }
     }
 

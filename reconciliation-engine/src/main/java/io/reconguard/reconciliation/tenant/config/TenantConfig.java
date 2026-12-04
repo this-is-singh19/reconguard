@@ -4,6 +4,8 @@ import com.fasterxml.jackson.annotation.JsonIgnore;
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.fasterxml.jackson.annotation.JsonInclude;
 
+import io.reconguard.reconciliation.notification.NotificationConfig;
+
 import java.math.BigDecimal;
 import java.time.Duration;
 import java.util.Map;
@@ -19,6 +21,7 @@ import java.util.Set;
  * @param gatewaySlaSeconds      how long a leg of that gateway may wait for its counterpart
  * @param autoResolveEnabled     opt-in for AUTO_RESOLVED AI suggestions (null = global default)
  * @param enabledGateways        gateways whose legs are processed; null or empty = all
+ * @param notifications          G5.7 notification routing (null = no notifications)
  */
 @JsonIgnoreProperties(ignoreUnknown = true)
 @JsonInclude(JsonInclude.Include.NON_NULL)
@@ -27,8 +30,14 @@ public record TenantConfig(
         Long matchTimeWindowSeconds,
         Map<String, Long> gatewaySlaSeconds,
         Boolean autoResolveEnabled,
-        Set<String> enabledGateways
+        Set<String> enabledGateways,
+        NotificationConfig notifications
 ) {
+
+    public TenantConfig(BigDecimal amountTolerance, Long matchTimeWindowSeconds, Map<String, Long> gatewaySlaSeconds,
+                        Boolean autoResolveEnabled, Set<String> enabledGateways) {
+        this(amountTolerance, matchTimeWindowSeconds, gatewaySlaSeconds, autoResolveEnabled, enabledGateways, null);
+    }
 
     public TenantConfig {
         if (amountTolerance != null && amountTolerance.signum() < 0) {
@@ -48,7 +57,7 @@ public record TenantConfig(
 
     /** All fields unset: the global defaults apply. */
     public static TenantConfig empty() {
-        return new TenantConfig(null, null, null, null, null);
+        return new TenantConfig(null, null, null, null, null, null);
     }
 
     /** Fills every unset matching field from the global defaults. */
@@ -56,7 +65,7 @@ public record TenantConfig(
         return new TenantConfig(
                 amountTolerance != null ? amountTolerance : defaultTolerance,
                 matchTimeWindowSeconds != null ? matchTimeWindowSeconds : defaultTimeWindow.toSeconds(),
-                gatewaySlaSeconds, autoResolveEnabled, enabledGateways);
+                gatewaySlaSeconds, autoResolveEnabled, enabledGateways, notifications);
     }
 
     /** Resolved value; call only on a config returned by {@link #resolved}. */
