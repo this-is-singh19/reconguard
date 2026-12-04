@@ -56,6 +56,14 @@ public class MatchingEngineService {
     private final MeterRegistry meterRegistry;
     private final ReconMetrics reconMetrics;
 
+    /** G4.5: optional, observe-only anomaly guard. */
+    private io.reconguard.reconciliation.anomaly.AnomalyDetectionService anomalyGuard;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    public void setAnomalyGuard(io.reconguard.reconciliation.anomaly.AnomalyDetectionService anomalyGuard) {
+        this.anomalyGuard = anomalyGuard;
+    }
+
     private final Counter matchedCounter;
     private final Counter unresolvedCounter;
     private final Counter lateMatchedCounter;
@@ -111,6 +119,9 @@ public class MatchingEngineService {
         String status = STATUS_UNRESOLVED;
         try {
             status = processReconciliation(event);
+            if (STATUS_MATCHED.equals(status) || STATUS_LATE_MATCHED.equals(status)) {
+                io.reconguard.reconciliation.anomaly.AnomalyObserver.outcome(anomalyGuard, event.tenantId(), true);
+            }
         } finally {
             sample.stop(
                 Timer.builder("reconguard.recon.match.latency")

@@ -8,6 +8,7 @@ import io.reconguard.reconciliation.anomaly.AnomalyEvent.Severity;
 import io.reconguard.reconciliation.audit.AuditService;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 
@@ -31,18 +32,20 @@ public class AnomalyDetectionService {
     private static final Logger log = LoggerFactory.getLogger(AnomalyDetectionService.class);
     private static final Duration BUCKET = Duration.ofMinutes(1);
 
-    static final Duration BURST_WINDOW = Duration.ofSeconds(10);
-    static final int BURST_MAX = 500;
-    static final long WINDOW_OUTCOMES = 50;
-    static final double SPIKE_FACTOR = 3.0;
-    static final double MIN_RATE = 0.2;
-
     private final JdbcTemplate jdbc;
     private final AuditService audit;
     private final MeterRegistry registry;
+    private final AnomalyProperties props;
     private final Map<String, TenantState> states = new ConcurrentHashMap<>();
 
     public AnomalyDetectionService(JdbcTemplate jdbc, AuditService audit, MeterRegistry registry) {
+        this(jdbc, audit, registry, AnomalyProperties.defaults());
+    }
+
+    @Autowired
+    public AnomalyDetectionService(JdbcTemplate jdbc, AuditService audit, MeterRegistry registry,
+                                   AnomalyProperties props) {
+        this.props = props;
         this.jdbc = jdbc;
         this.audit = audit;
         this.registry = registry;
@@ -51,7 +54,7 @@ public class AnomalyDetectionService {
     /** Evaluate one inbound event. Returns detections (already recorded). */
     public List<AnomalyEvent> observe(TransactionEvent e, Instant now) {
         List<AnomalyEvent> found = new ArrayList<>();
-        TenantState s = states.computeIfAbsent(e.tenantId(), t -> new TenantState());
+        TenantState s = states.computeIfAbsent(e.tenantId(), t -> new TenantState(props));
         synchronized (s) {
             long bucket = now.getEpochSecond() / BUCKET.toSeconds();
             if (s.bucket != bucket) {
@@ -70,7 +73,7 @@ public class AnomalyDetectionService {
             int burst = s.burst.observe(now);
             if (burst > 0) {
                 found.add(new AnomalyEvent(e.tenantId(), Kind.BURST, Severity.MEDIUM, burst,
-                        burst + " events within " + BURST_WINDOW.toSeconds() + "s", now));
+                        burst + " events within " + props.burstWindow().toSeconds() + "s", now));
             }
             if (e.type() == TransactionEventType.PAYMENT && e.monetaryAmount() != null) {
                 String dup = s.dup.observe(e.transactionId(), e.monetaryAmount().value(),
@@ -87,17 +90,17 @@ public class AnomalyDetectionService {
 
     /** Report whether a leg ended up matched or not (unmatched = swept to FAILED / unresolved). */
     public List<AnomalyEvent> observeOutcome(String tenantId, boolean matched, Instant now) {
-        TenantState s = states.computeIfAbsent(tenantId, t -> new TenantState());
+        TenantState s = states.computeIfAbsent(tenantId, t -> new TenantState(props));
         AnomalyEvent ev = null;
         synchronized (s) {
             s.windowTotal++;
             if (!matched) {
                 s.windowUnmatched++;
             }
-            if (s.windowTotal >= WINDOW_OUTCOMES) {
+            if (s.windowTotal >= props.windowOutcomes()) {
                 double rate = (double) s.windowUnmatched / s.windowTotal;
                 if (AnomalyDetectors.mismatchSpike(s.windowTotal, s.windowUnmatched, s.baselineRate,
-                        SPIKE_FACTOR, MIN_RATE, WINDOW_OUTCOMES)) {
+                        props.spikeFactor(), props.minRate(), props.windowOutcomes())) {
                     ev = new AnomalyEvent(tenantId, Kind.MISMATCH_RATE_SPIKE,
                             severity(rate / Math.max(s.baselineRate, 0.01), 10), rate,
                             "mismatch rate " + String.format("%.2f", rate) + " baseline "
@@ -118,6 +121,24 @@ public class AnomalyDetectionService {
         return List.of(ev);
     }
 
+    /** Newest-first page of the tenant's recorded anomalies. */
+    public List<AnomalyRow> list(String tenantId, int page, int size) {
+        return jdbc.query("SELECT id, kind, severity, score, details, detected_at FROM anomalies "
+                        + "WHERE tenant_id = ? ORDER BY detected_at DESC, id DESC LIMIT ? OFFSET ?",
+                (rs, i) -> new AnomalyRow(rs.getLong("id"), rs.getString("kind"), rs.getString("severity"),
+                        rs.getObject("score") == null ? null : rs.getDouble("score"), rs.getString("details"),
+                        rs.getTimestamp("detected_at").toInstant()),
+                tenantId, size, (long) page * size);
+    }
+
+    public long count(String tenantId) {
+        Long n = jdbc.queryForObject("SELECT COUNT(*) FROM anomalies WHERE tenant_id = ?", Long.class, tenantId);
+        return n == null ? 0 : n;
+    }
+
+    public record AnomalyRow(long id, String kind, String severity, Double score, String details, Instant detectedAt) {
+    }
+
     void record(AnomalyEvent a) {
         registry.counter(METRIC, "tenant", a.tenantId(), "kind", a.kind().name()).increment();
         try {
@@ -134,14 +155,20 @@ public class AnomalyDetectionService {
     }
 
     private static final class TenantState {
-        final AnomalyDetectors.Ewma volume = new AnomalyDetectors.Ewma(0.3, 4.0, 5);
-        final AnomalyDetectors.Burst burst = new AnomalyDetectors.Burst(BURST_WINDOW, BURST_MAX);
-        final AnomalyDetectors.NearDuplicate dup = new AnomalyDetectors.NearDuplicate(Duration.ofMinutes(5), 1000);
+        final AnomalyDetectors.Ewma volume;
+        final AnomalyDetectors.Burst burst;
+        final AnomalyDetectors.NearDuplicate dup;
         long bucket = -1;
         long bucketCount;
         long windowTotal;
         long windowUnmatched;
         double baselineRate;
         boolean baselineInit;
+
+        TenantState(AnomalyProperties p) {
+            volume = new AnomalyDetectors.Ewma(p.ewmaAlpha(), p.volumeZThreshold(), p.volumeWarmupBuckets());
+            burst = new AnomalyDetectors.Burst(p.burstWindow(), p.burstMax());
+            dup = new AnomalyDetectors.NearDuplicate(p.duplicateWindow(), p.duplicateMaxRemembered());
+        }
     }
 }

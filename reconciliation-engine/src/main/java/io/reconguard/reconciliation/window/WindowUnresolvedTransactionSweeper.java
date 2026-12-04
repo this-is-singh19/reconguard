@@ -43,6 +43,14 @@ public class WindowUnresolvedTransactionSweeper {
     private final Duration expirationWindow;
     private final ReconMetrics metrics;
 
+    /** G4.5: optional, observe-only anomaly guard. */
+    private io.reconguard.reconciliation.anomaly.AnomalyDetectionService anomalyGuard;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    public void setAnomalyGuard(io.reconguard.reconciliation.anomaly.AnomalyDetectionService anomalyGuard) {
+        this.anomalyGuard = anomalyGuard;
+    }
+
     public WindowUnresolvedTransactionSweeper(TransactionRepository transactionRepository,
                                               OutboxService outboxService,
                                               ReconciliationFailureRepository failureRepository,
@@ -155,6 +163,9 @@ public class WindowUnresolvedTransactionSweeper {
         metrics.sweepOutcome("failed", failures.size());
         // G2.1: the failure events go to the outbox in this same transaction; OutboxRelay publishes after commit.
         failures.forEach(event -> outboxService.enqueueFailure(event.tenantId(), event, FAILURE_REASON));
+        // G4.5: each failed leg is an unmatched outcome (after commit, never blocks the sweep)
+        failures.forEach(event -> io.reconguard.reconciliation.anomaly.AnomalyObserver
+                .outcome(anomalyGuard, event.tenantId(), false));
 
         log.info("Successfully swept and transitioned {} unresolved transactions to FAILED state.", staleRecords.size());
     }
