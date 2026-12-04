@@ -66,3 +66,90 @@ groups:
         labels: {severity: warning}
         annotations:
           summary: "recon match latency P99 > 1s"
+
+  # G5.5 SLOs. Objectives (see docs/RUNBOOK.md "SLOs"):
+  #   SLO-1 latency:   99% of events reconciled in < 1s   (error budget 1%)
+  #   SLO-2 ai-class:  >= 80% of failures auto-classified (error budget 20%)
+  # Error ratios are recorded per window, burn rate = error ratio / budget.
+  - name: reconguard-slo-recording
+    rules:
+      - record: reconguard:slo_latency_error_ratio:rate5m
+        expr: |
+          1 - (sum(rate(reconguard_recon_match_latency_seconds_bucket{le="1.0"}[5m]))
+               / sum(rate(reconguard_recon_match_latency_seconds_count[5m])))
+      - record: reconguard:slo_latency_error_ratio:rate30m
+        expr: |
+          1 - (sum(rate(reconguard_recon_match_latency_seconds_bucket{le="1.0"}[30m]))
+               / sum(rate(reconguard_recon_match_latency_seconds_count[30m])))
+      - record: reconguard:slo_latency_error_ratio:rate1h
+        expr: |
+          1 - (sum(rate(reconguard_recon_match_latency_seconds_bucket{le="1.0"}[1h]))
+               / sum(rate(reconguard_recon_match_latency_seconds_count[1h])))
+      - record: reconguard:slo_latency_error_ratio:rate6h
+        expr: |
+          1 - (sum(rate(reconguard_recon_match_latency_seconds_bucket{le="1.0"}[6h]))
+               / sum(rate(reconguard_recon_match_latency_seconds_count[6h])))
+      - record: reconguard:match_rate:rate5m
+        expr: |
+          sum(rate(reconguard_recon_matching_outcomes_total{outcome=~"matched|group_matched|late_matched"}[5m]))
+            / sum(rate(reconguard_recon_matching_outcomes_total{outcome=~"matched|group_matched|late_matched|unresolved"}[5m]))
+      - record: reconguard:ai_classification_error_ratio:avg1h
+        expr: 1 - avg(avg_over_time(reconguard_ai_classification_rate[1h]))
+      - record: reconguard:ai_classification_error_ratio:avg6h
+        expr: 1 - avg(avg_over_time(reconguard_ai_classification_rate[6h]))
+
+  - name: reconguard-slo-burn
+    rules:
+      - alert: LatencySloFastBurn
+        expr: |
+          reconguard:slo_latency_error_ratio:rate1h > (14.4 * 0.01)
+            and reconguard:slo_latency_error_ratio:rate5m > (14.4 * 0.01)
+        labels: {severity: critical, slo: latency}
+        annotations:
+          summary: "Latency SLO burning 14.4x: more than 14.4% of reconciliations exceed 1s"
+      - alert: LatencySloSlowBurn
+        expr: |
+          reconguard:slo_latency_error_ratio:rate6h > (6 * 0.01)
+            and reconguard:slo_latency_error_ratio:rate30m > (6 * 0.01)
+        labels: {severity: warning, slo: latency}
+        annotations:
+          summary: "Latency SLO burning 6x over 6h"
+      - alert: AiClassificationSloFastBurn
+        expr: |
+          reconguard:ai_classification_error_ratio:avg1h > (14.4 * 0.20)
+            and reconguard:ai_classification_error_ratio:avg6h > (6 * 0.20)
+        labels: {severity: critical, slo: ai-classification}
+        annotations:
+          summary: "AI classification SLO burning fast (rate far below 0.80)"
+      - alert: AiClassificationSloSlowBurn
+        expr: reconguard:ai_classification_error_ratio:avg6h > 0.20
+        for: 30m
+        labels: {severity: warning, slo: ai-classification}
+        annotations:
+          summary: "AI classification averaging below the 0.80 SLO over 6h"
+
+  - name: reconguard-business
+    rules:
+      - alert: MatchRateLow
+        expr: reconguard:match_rate:rate5m < 0.8
+        for: 15m
+        labels: {severity: warning}
+        annotations:
+          summary: "Match rate below 80% for 15m"
+      - alert: OutboxLagHigh
+        expr: max(reconguard_recon_outbox_lag_seconds) > 30
+        for: 5m
+        labels: {severity: warning}
+        annotations:
+          summary: "Oldest unpublished outbox row is older than 30s (relay stuck or Kafka down)"
+      - alert: AmountAtRiskHigh
+        expr: sum by (tenant, currency) (reconguard_recon_amount_at_risk) > 100000
+        for: 15m
+        labels: {severity: warning}
+        annotations:
+          summary: "Unmatched value above 100000 {{ $labels.currency }} for tenant {{ $labels.tenant }} (tune per tenant)"
+      - alert: LateMatchesSurge
+        expr: sum(increase(reconguard_recon_matching_outcomes_total{outcome="late_matched"}[1h])) > 50
+        labels: {severity: info}
+        annotations:
+          summary: "More than 50 late matches in 1h; SLA window may be too short"

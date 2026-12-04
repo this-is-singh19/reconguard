@@ -110,6 +110,15 @@ docker exec reconguard-kafka kafka-consumer-groups --bootstrap-server localhost:
 
 Restart the engine. Events already processed are dropped by the inbox (G1.4); events that failed earlier are processed now. Resets the whole group, so it affects all tenants; prefer A for one tenant. Retention of the raw topic bounds how far back this goes.
 
+## 6c. SLOs and business metrics (G5.5)
+
+| SLO | Objective | Source | Alerts (monitoring/prometheus/alert-rules.yml) |
+|---|---|---|---|
+| Latency | 99% of events reconciled in < 1s | `reconguard_recon_match_latency_seconds_bucket{le="1.0"}` | `LatencySloFastBurn` (14.4x over 1h and 5m, critical), `LatencySloSlowBurn` (6x over 6h and 30m) |
+| AI classification | >= 80% auto-classified | `reconguard_ai_classification_rate` | `AiClassificationSloFastBurn`, `AiClassificationSloSlowBurn` |
+
+Business gauges (engine, `/actuator/prometheus`, refreshed every `reconguard.metrics.business-refresh-ms`, default 30s): `reconguard_recon_amount_at_risk{tenant,currency}` (value of UNRESOLVED + FAILED legs), `reconguard_recon_outbox_lag_seconds`, `reconguard_recon_outbox_pending`. Match rate is `reconguard:match_rate:rate5m`; time to match is `reconguard_recon_leg_age_at_match_seconds`; late matches are `reconguard_recon_matching_outcomes_total{outcome="late_matched"}`. Panels are on the "Reconciliation Overview" dashboard. Per-tenant consumer lag comes from the existing `kafka_consumergroup_lag` (kafka-exporter) alerts.
+
 ## 7. Common problems
 
 | Symptom | Cause / fix |

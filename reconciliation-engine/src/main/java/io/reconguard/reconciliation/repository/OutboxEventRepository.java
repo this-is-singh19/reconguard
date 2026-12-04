@@ -29,6 +29,10 @@ public interface OutboxEventRepository extends JpaRepository<OutboxEvent, java.u
 
     long countByPublishedAtIsNull();
 
+    /** G5.5: createdAt of the oldest unpublished row, null when the outbox is drained. */
+    @Query("SELECT MIN(o.createdAt) FROM OutboxEvent o WHERE o.publishedAt IS NULL")
+    Instant oldestUnpublishedCreatedAt();
+
     @Modifying(flushAutomatically = true)
     @Query("DELETE FROM OutboxEvent o WHERE o.publishedAt IS NOT NULL AND o.publishedAt < :cutoff")
     int deletePublishedBefore(@Param("cutoff") Instant cutoff);

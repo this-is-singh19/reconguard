@@ -118,6 +118,8 @@ public class MatchingEngineService {
                         .tag("tenant", event.tenantId())
                         .tag("status", status)
                         .publishPercentiles(0.50, 0.95, 0.99)
+                        // G5.5: explicit 1s bucket so the "99% reconciled < 1s" SLO is a plain ratio
+                        .serviceLevelObjectives(Duration.ofSeconds(1))
                         .register(meterRegistry)
             );
         }

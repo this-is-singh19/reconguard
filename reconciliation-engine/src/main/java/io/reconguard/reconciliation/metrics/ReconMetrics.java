@@ -22,10 +22,52 @@ public class ReconMetrics {
     public static final String WINDOW_BUFFER_LOOKUPS = "reconguard.recon.window.buffer.lookups";
     public static final String LEG_AGE_AT_MATCH = "reconguard.recon.leg.age.at.match";
 
+    public static final String AMOUNT_AT_RISK = "reconguard.recon.amount.at_risk";
+    public static final String OUTBOX_LAG = "reconguard.recon.outbox.lag.seconds";
+    public static final String OUTBOX_PENDING = "reconguard.recon.outbox.pending";
+
     private final MeterRegistry registry;
+    private final java.util.concurrent.ConcurrentMap<String, java.util.concurrent.atomic.AtomicReference<Double>> atRisk =
+            new java.util.concurrent.ConcurrentHashMap<>();
+    private final java.util.concurrent.atomic.AtomicReference<Double> outboxLag = new java.util.concurrent.atomic.AtomicReference<>(0d);
+    private final java.util.concurrent.atomic.AtomicReference<Double> outboxPending = new java.util.concurrent.atomic.AtomicReference<>(0d);
 
     public ReconMetrics(MeterRegistry registry) {
         this.registry = registry;
+        io.micrometer.core.instrument.Gauge.builder(OUTBOX_LAG, outboxLag, r -> r.get())
+                .description("Age in seconds of the oldest unpublished outbox row (0 when drained)")
+                .baseUnit("seconds").register(registry);
+        io.micrometer.core.instrument.Gauge.builder(OUTBOX_PENDING, outboxPending, r -> r.get())
+                .description("Unpublished outbox rows").register(registry);
+    }
+
+    /**
+     * G5.5: value of legs still open (UNRESOLVED/FAILED) per tenant+currency. Series absent from {@code current}
+     * are reset to 0 so a drained tenant does not keep a stale value.
+     */
+    public void updateAmountAtRisk(java.util.Map<String, java.math.BigDecimal> current) {
+        atRisk.forEach((k, ref) -> { if (!current.containsKey(k)) ref.set(0d); });
+        current.forEach((k, v) -> {
+            var ref = atRisk.computeIfAbsent(k, key -> {
+                var r = new java.util.concurrent.atomic.AtomicReference<Double>(0d);
+                int i = key.indexOf('|');
+                io.micrometer.core.instrument.Gauge.builder(AMOUNT_AT_RISK, r, x -> x.get())
+                        .description("Sum of unmatched (UNRESOLVED/FAILED) transaction value")
+                        .tag("tenant", key.substring(0, i)).tag("currency", key.substring(i + 1))
+                        .register(registry);
+                return r;
+            });
+            ref.set(v.doubleValue());
+        });
+    }
+
+    public static String atRiskKey(String tenantId, String currency) {
+        return tag(tenantId) + "|" + (currency != null ? currency : "unknown");
+    }
+
+    public void updateOutbox(long pending, Duration oldestAge) {
+        outboxPending.set((double) pending);
+        outboxLag.set(oldestAge == null || oldestAge.isNegative() ? 0d : oldestAge.toMillis() / 1000.0);
     }
 
     public void idempotencyDuplicate(String tenantId) {
@@ -70,6 +112,7 @@ public class ReconMetrics {
         Timer.builder(LEG_AGE_AT_MATCH).description("Age of the earlier leg when its counterpart arrived")
                 .tag("tenant", tag(tenantId))
                 .publishPercentileHistogram()
+                .serviceLevelObjectives(Duration.ofSeconds(30), Duration.ofSeconds(60), Duration.ofSeconds(120))
                 .register(registry)
                 .record(age.isNegative() ? Duration.ZERO : age);
     }
