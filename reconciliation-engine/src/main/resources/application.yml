@@ -110,6 +110,19 @@ reconguard:
   sweeper:
     interval-ms: 60000
 
+  # G4.5: anomaly guard thresholds (bound by AnomalyProperties)
+  anomaly:
+    burst-window: 10s
+    burst-max: 500
+    window-outcomes: 50
+    spike-factor: 3.0
+    min-rate: 0.2
+    ewma-alpha: 0.3
+    volume-z-threshold: 4.0
+    volume-warmup-buckets: 5
+    duplicate-window: 5m
+    duplicate-max-remembered: 1000
+
   # Bound by MatchingToleranceConfig (prefix reconguard.matching)
   matching:
     max-amount-difference: 0.02

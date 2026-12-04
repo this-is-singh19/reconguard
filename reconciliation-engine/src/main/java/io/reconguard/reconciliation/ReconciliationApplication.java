@@ -40,7 +40,8 @@ import org.springframework.scheduling.annotation.EnableScheduling;
 )
 @EntityScan(basePackages = "io.reconguard.reconciliation")
 @EnableJpaRepositories(basePackages = "io.reconguard.reconciliation")
-@EnableConfigurationProperties({MatchingToleranceConfig.class, io.reconguard.reconciliation.config.WindowProperties.class})
+@EnableConfigurationProperties({MatchingToleranceConfig.class, io.reconguard.reconciliation.config.WindowProperties.class,
+        io.reconguard.reconciliation.anomaly.AnomalyProperties.class})
 @EnableScheduling
 public class ReconciliationApplication {
     public static void main(String[] args) {
