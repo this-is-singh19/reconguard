@@ -9,14 +9,8 @@ import java.util.List;
 @Repository
 public class FeedbackStatsRepository {
 
-    /** Acceptance per tenant and tier (suggestion status). Shared with the engine's stats endpoint. */
-    public static final String TIER_STATS_SQL = """
-            SELECT s.tenant_id, s.status AS tier, COUNT(*) AS total,
-                   SUM(CASE WHEN f.verdict = 'ACCEPTED' THEN 1 ELSE 0 END) AS accepted
-            FROM suggestion_feedback f
-            JOIN resolution_suggestions s ON s.suggestion_id = f.suggestion_id AND s.tenant_id = f.tenant_id
-            GROUP BY s.tenant_id, s.status
-            """;
+    /** Shared with the engine's stats endpoint via common. */
+    public static final String TIER_STATS_SQL = io.reconguard.common.ai.FeedbackSql.TIER_STATS_SQL;
 
     public record TierStat(String tenantId, String tier, long total, long accepted) {
         public double acceptanceRate() {

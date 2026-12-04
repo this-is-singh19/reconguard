@@ -43,7 +43,7 @@ public class KnownIssueEmbeddingBootstrap implements ApplicationRunner {
 
     /** Text that represents an issue for embedding: pattern name followed by its description. */
     public static String embeddingText(String patternName, String description) {
-        return patternName + ". " + description;
+        return io.reconguard.common.ai.KnownIssueText.embeddingText(patternName, description);
     }
 
     @Override

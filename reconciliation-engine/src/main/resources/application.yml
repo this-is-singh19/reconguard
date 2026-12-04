@@ -24,18 +24,6 @@ spring:
     enabled: true
     locations: classpath:db/migration
 
-  # Spring AI autoconfig comes in transitively via :ai-diagnostic-worker. The engine must not build an
-  # embedding/chat model (it would default to Spring AI's model, not nomic-embed-text). Embeddings live in the AI app.
-  ai:
-    model:
-      chat: none
-      embedding: none
-      image: none
-      moderation: none
-      audio:
-        speech: none
-        transcription: none
-
   # Redis Configuration
   data:
     redis:
@@ -62,7 +50,7 @@ spring:
         spring.json.add.type.headers: true
         enable.idempotence: true
 
-# Actuator (the actuator starter arrives transitively via :ai-diagnostic-worker).
+# Actuator (explicit spring-boot-starter-actuator dependency).
 # Health details are shown so a DOWN status names the failing component (0F.30).
 management:
   # C2: trace every request/Kafka hop; export to Zipkin (compose.yaml, 9411)
@@ -138,9 +126,6 @@ reconguard:
   outbox:
     interval-ms: 1000
     retention: PT168H
-
-  ai:
-    provider: ollama
 
   # D1: management API bearer-token (HS256) secret. No default: startup fails if unset or < 32 bytes.
   security:

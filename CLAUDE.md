@@ -75,7 +75,7 @@ Test setups by module:
 - The engine's `FailurePublisher` sends a `TransactionFailureEvent` to `reconguard.transactions.failures`, keyed `{tenantId}:{orderId}`. The AI worker's `TransactionFailureConsumer` reads it with `FailureKafkaConsumerConfig`. This is the only failure contract.
 
 ### Cross-module gotchas
-- `reconciliation-engine` has `implementation project(':ai-diagnostic-worker')`, so the AI worker's classes are on its classpath. The engine excludes the AI packages from its component scan (see above). Keep this in mind when you add beans or required properties to the AI worker. `reconguard.ai.provider` is set in both modules' yml. The engine sets `spring.ai.model.chat/embedding: none` so it never builds a model.
+- `reconciliation-engine` does NOT depend on `:ai-diagnostic-worker` (A2.5). Shared bits (known-issue embedding text, feedback stats SQL) live in `common` (`io.reconguard.common.ai`). The engine still excludes `io.reconguard.ai.*` from its scan as a guard. `reconguard.ai.provider` is set only in the AI worker yml.
 - Kafka JSON uses type headers (`spring.json.add.type.headers: true`, set in the ingestion and engine yml). Deserialization trusted packages are set in Java: the engine trusts `io.reconguard.common.model`, the AI worker trusts `io.reconguard.common.event`. If you move or rename event records, the wire format and trusted packages break.
 - Connection credentials for local dev are hardcoded in each module's `application.yml` and match `compose.yaml`. The webhook secret is not hardcoded (see ingestion-service).
 

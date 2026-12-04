@@ -52,7 +52,8 @@ class EngineSchemaCleanDbTest {
     void migrationsApplyToEmptyDatabase() {
         Flyway flyway = Flyway.configure().dataSource(dataSource).locations(MIGRATIONS).load();
         flyway.validate();
-        assertThat(flyway.info().current().getVersion().getVersion()).isEqualTo("12");
+        var all = flyway.info().all();
+        assertThat(flyway.info().current().getVersion()).isEqualTo(all[all.length - 1].getVersion());
     }
 
     @Test

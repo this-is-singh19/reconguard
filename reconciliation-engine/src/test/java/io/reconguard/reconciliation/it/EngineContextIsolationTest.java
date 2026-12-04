@@ -1,10 +1,5 @@
 package io.reconguard.reconciliation.it;
 
-import io.reconguard.ai.bootstrap.EmbeddingDimensionCheck;
-import io.reconguard.ai.bootstrap.KnownIssueEmbeddingBootstrap;
-import io.reconguard.ai.consumer.TransactionFailureConsumer;
-import io.reconguard.ai.service.EmbeddingService;
-import io.reconguard.ai.service.ResolutionSuggestionBuilder;
 import io.reconguard.reconciliation.consumer.TransactionConsumer;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -19,6 +14,7 @@ import java.util.Arrays;
 import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -42,22 +38,20 @@ class EngineContextIsolationTest extends AbstractEngineIT {
     @Test
     @DisplayName("Engine context has no AI worker beans (listeners, services, bootstrap runners, controller, health)")
     void engineContextExcludesAiWorkerBeans() {
-        assertThat(context.getBeanNamesForType(TransactionFailureConsumer.class)).isEmpty();
-        assertThat(context.getBeanNamesForType(EmbeddingService.class)).isEmpty();
-        assertThat(context.getBeanNamesForType(ResolutionSuggestionBuilder.class)).isEmpty();
-        assertThat(context.getBeanNamesForType(EmbeddingDimensionCheck.class)).isEmpty();
-        assertThat(context.getBeanNamesForType(KnownIssueEmbeddingBootstrap.class)).isEmpty();
         assertThat(context.containsBean("aiWorker")).isFalse();
         assertThat(context.containsBean("failureKafkaListenerContainerFactory")).isFalse();
         assertThat(context.containsBean("diagnosticController")).isFalse();
     }
 
     @Test
-    @DisplayName("Engine builds no Spring AI model (would otherwise default to a model other than nomic-embed-text)")
-    void engineBuildsNoSpringAiModel() throws ClassNotFoundException {
-        // Spring AI is only on the runtime classpath here (transitive via :ai-diagnostic-worker), so resolve it by name.
-        Class<?> embeddingModel = Class.forName("org.springframework.ai.embedding.EmbeddingModel");
-        assertThat(context.getBeanProvider(embeddingModel).getIfAvailable()).isNull();
+    @DisplayName("A2.5: AI worker and Spring AI classes are not on the engine classpath")
+    void aiWorkerNotOnClasspath() {
+        for (String cls : List.of("io.reconguard.ai.service.EmbeddingService",
+                "io.reconguard.ai.consumer.TransactionFailureConsumer",
+                "io.reconguard.AiWorkerApplication",
+                "org.springframework.ai.embedding.EmbeddingModel")) {
+            assertThatThrownBy(() -> Class.forName(cls)).as(cls).isInstanceOf(ClassNotFoundException.class);
+        }
     }
 
     @Test
