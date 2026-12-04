@@ -92,11 +92,12 @@ WHERE t.id = :targetId AND t.tenantId = :tenantId AND t.status = 'UNRESOLVED'
 
     /**
      * Status-guarded transition (A3.7): only rows still UNRESOLVED move to FAILED, so a leg matched
-     * concurrently is not failed. Returns the number of rows actually transitioned.
+     * concurrently is not failed. Tenant-scoped (A3.12): ids of another tenant are never touched. Returns the number of rows actually transitioned.
      */
     @Modifying(clearAutomatically = true, flushAutomatically = true)
-    @Query("UPDATE TransactionRecord t SET t.status = 'FAILED' WHERE t.id IN :ids AND t.status = 'UNRESOLVED'")
-    int markAsFailed(@Param("ids") List<String> ids);
+    @Query("UPDATE TransactionRecord t SET t.status = 'FAILED' WHERE t.id IN :ids AND t.tenantId = :tenantId "
+            + "AND t.status = 'UNRESOLVED'")
+    int markAsFailed(@Param("ids") List<String> ids, @Param("tenantId") String tenantId);
 
     /** G2.4: every leg of one correlation key, oldest first. */
     @Query("SELECT t FROM TransactionRecord t WHERE t.tenantId = :tenantId "

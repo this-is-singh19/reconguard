@@ -98,7 +98,15 @@ public class WindowUnresolvedTransactionSweeper {
                 .toList();
 
         // 1. Transition database status to FAILED (only rows still UNRESOLVED)
-        int transitioned = transactionRepository.markAsFailed(staleIds);
+        // A3.12: the select is cross-tenant by design, but each update is scoped to the owning tenant.
+        int transitioned = 0;
+        Map<String, List<String>> idsByTenant = new LinkedHashMap<>();
+        for (TransactionRecord r : staleRecords) {
+            idsByTenant.computeIfAbsent(r.getTenantId(), t -> new ArrayList<>()).add(r.getId());
+        }
+        for (Map.Entry<String, List<String>> e : idsByTenant.entrySet()) {
+            transitioned += transactionRepository.markAsFailed(e.getValue(), e.getKey());
+        }
         if (transitioned != staleIds.size()) {
             // PC.1: only act on rows that really moved to FAILED. Rows are locked by the select, so this is a
             // safety net; a leg that changed state (e.g. MATCHED) must not get a failure row or event.

@@ -66,11 +66,11 @@ class UnresolvedTransactionSweeperTest {
 
         when(transactionRepository.findStaleUnresolved(any(Instant.class), any(Instant.class)))
                 .thenReturn(List.of(staleRecord));
-        when(transactionRepository.markAsFailed(List.of("tx-stale-1"))).thenReturn(1);
+        when(transactionRepository.markAsFailed(List.of("tx-stale-1"), "tenant-acme")).thenReturn(1);
 
         sweeper.sweepStaleUnresolvedTransactions();
 
-        verify(transactionRepository, times(1)).markAsFailed(List.of("tx-stale-1"));
+        verify(transactionRepository, times(1)).markAsFailed(List.of("tx-stale-1"), "tenant-acme");
         // G1.3: the failed leg leaves pending_legs
         verify(pendingLegRepository).deleteAllByTransactionIds(List.of("tx-stale-1"));
 
@@ -103,7 +103,7 @@ class UnresolvedTransactionSweeperTest {
 
         sweeper.sweepStaleUnresolvedTransactions();
 
-        verify(transactionRepository, never()).markAsFailed(any());
+        verify(transactionRepository, never()).markAsFailed(any(), anyString());
         verify(failurePublisher, never()).enqueueFailure(anyString(), any(), anyString());
         verify(failureRepository, never()).save(any());
     }
@@ -125,7 +125,7 @@ class UnresolvedTransactionSweeperTest {
         matchedMeanwhile.setStatus("MATCHED");
 
         when(transactionRepository.findStaleUnresolved(any(Instant.class), any(Instant.class))).thenReturn(List.of(moved));
-        when(transactionRepository.markAsFailed(List.of("tx-moved"))).thenReturn(0);
+        when(transactionRepository.markAsFailed(List.of("tx-moved"), "tenant-acme")).thenReturn(0);
         when(transactionRepository.findAllById(List.of("tx-moved"))).thenReturn(List.of(matchedMeanwhile));
 
         sweeper.sweepStaleUnresolvedTransactions();
@@ -133,5 +133,35 @@ class UnresolvedTransactionSweeperTest {
         verify(failurePublisher, never()).enqueueFailure(anyString(), any(), anyString());
         verify(failureRepository, never()).save(any());
         verify(pendingLegRepository, never()).deleteAllByTransactionIds(any());
+    }
+
+    @Test
+    @DisplayName("A3.12: stale legs of different tenants are failed with one tenant-scoped update each")
+    void failsLegsPerTenant() {
+        TransactionRecord a = stale("tx-a", "tenant-a");
+        TransactionRecord b = stale("tx-b", "tenant-b");
+        when(transactionRepository.findStaleUnresolved(any(Instant.class), any(Instant.class))).thenReturn(List.of(a, b));
+        when(transactionRepository.markAsFailed(List.of("tx-a"), "tenant-a")).thenReturn(1);
+        when(transactionRepository.markAsFailed(List.of("tx-b"), "tenant-b")).thenReturn(1);
+
+        sweeper.sweepStaleUnresolvedTransactions();
+
+        verify(transactionRepository).markAsFailed(List.of("tx-a"), "tenant-a");
+        verify(transactionRepository).markAsFailed(List.of("tx-b"), "tenant-b");
+        verify(failurePublisher).enqueueFailure(eq("tenant-a"), any(), anyString());
+        verify(failurePublisher).enqueueFailure(eq("tenant-b"), any(), anyString());
+    }
+
+    private static TransactionRecord stale(String id, String tenant) {
+        TransactionRecord r = new TransactionRecord();
+        r.setId(id);
+        r.setTenantId(tenant);
+        r.setOrderId("o-" + id);
+        r.setAmount(new BigDecimal("1.00"));
+        r.setCurrency("USD");
+        r.setType("ORDER");
+        r.setStatus("UNRESOLVED");
+        r.setEventTimestamp(Instant.now().minusSeconds(600));
+        return r;
     }
 }
