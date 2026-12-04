@@ -1,0 +1,39 @@
+# expectedIssueId<TAB>gateway<TAB>errorCode<TAB>failureReason ; expectedIssueId NONE = out-of-scope, must not be confidently classified
+ISSUE-001	stripe	FX_DRIFT	Amount differs because the foreign exchange rate timing window differs between the payment gateway and our internal ledger
+ISSUE-002	adyen	CLEARING_MISSING	No paired clearing record, SEPA batch banking window delay exceeded the reconciliation window
+ISSUE-003	stripe	REFUND_DUP	Refund event from gateway and concurrent chargeback dispute in ledger created duplicate negative ledger balance
+ISSUE-004	paypal	WEBHOOK_TIMEOUT	Gateway webhook payload not delivered within timeout window, orphaned pending state
+ISSUE-005	plaid		Customer did not verify bank account micro-deposits within the 48-hour window
+ISSUE-006	ach		ACH return event arrived after the ledger settlement window closed
+ISSUE-007	visa		Authorization hold expired on the gateway before the capture was executed
+ISSUE-008	visa		Interchange fee assessed by the card network differed from the estimated rate table
+ISSUE-009	stripe		Merchant captured less than the full authorized amount, partial capture
+ISSUE-010	stripe	SEPA_DELAY	SEPA Direct Debit payout delayed by regional banking holiday clearing lag
+ISSUE-011	adyen		Gateway retried webhook delivery multiple times after a downstream network blip, duplicate event
+ISSUE-012	mastercard		Issuer applied international cross-border processing fee to the settlement gross
+ISSUE-013	klarna		First leg of split payment settled but the secondary payment leg failed
+ISSUE-014	worldpay		Transaction processed under a secondary MCC leading to higher interchange
+ISSUE-015	stripe		3DS authentication succeeded but post-auth risk evaluation flagged the transaction
+ISSUE-016	swift		Remitting bank truncated the order ID reference in the SWIFT MT103 field 70
+ISSUE-017	chargebee		Recurring invoice scheduled for the 1st ran on last day of prior month due to UTC shift
+ISSUE-018	stripe		Merchant refunded the transaction before the original charge batch settled at the acquiring bank
+ISSUE-019	visa		Issuer initiated pre-arbitration claim, temporary reserve balance hold on funds
+ISSUE-020	avalara		Regional VAT rounded to 2 decimal places locally but 4 decimal places on gateway
+ISSUE-021	stripe		Zero dollar card validation check did not publish a completion webhook
+ISSUE-022	acquirer		Acquirer network outage prevented batch file generation
+ISSUE-023	coinbase		Crypto settlement payload deducted gas fees directly from the transfer amount
+ISSUE-024	bank		Bank CAMT.053 statement contained malformed XML tags in the balance notification
+ISSUE-025	adyen		JPY transaction processed without zero-decimal currency multiplier handling
+ISSUE-026	afterpay		Buy-now-pay-later provider remitted the first instalment 3 days after the order
+ISSUE-028	bank		Daily bank settlement CSV file uploaded twice by the automated batch process
+ISSUE-029	bank		Payout failed because of an invalid country prefix in the IBAN bank routing parameters
+ISSUE-031	stripe		Customer paid more than the invoiced order balance, overpayment
+ISSUE-032	stripe		Customer paid less than the order total, outside the allowable tolerance, underpayment
+ISSUE-035	apple		Apple Pay device token expired before the backend capture was processed
+ISSUE-036	google		Google Pay payload merchant ID does not match the acquirer registration
+ISSUE-041	sepa		Payer revoked the direct debit mandate at the debtor bank
+ISSUE-043	paypal		Payee did not claim the PayPal payout within the 30-day window
+ISSUE-045	pos		Offline point-of-sale terminal uploaded transactions 24 hours late
+ISSUE-047	stripe		Credit card surcharge exceeded the maximum legal jurisdiction cap percentage
+NONE			Quarterly office plant watering schedule was rescheduled by facilities
+NONE			Unrelated lunch menu update for the cafeteria next week
