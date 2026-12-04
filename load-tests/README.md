@@ -7,22 +7,25 @@ Constant arrival rate (default 1000 req/s for 5m). Iteration `i` sends event `i`
 
 ## Prerequisites
 - Stack running (ingestion 8081, reconciliation-engine, Kafka, Redis, Postgres).
-- Tenant exists in `tenants` table; ingestion secret for the tenant equals `WEBHOOK_SECRET`.
+- Tenant `default` has a webhook secret in compose.full.yaml (`RECONGUARD_WEBHOOK_SECRET_DEFAULT`); `WEBHOOK_SECRET` must equal it.
 
 ## Run
 ```bash
-k6 run -e WEBHOOK_SECRET=... -e TENANT_ID=tenant-load -e BASE_URL=http://localhost:8081 load-tests/k6/webhook-load.js
+k6 run -e WEBHOOK_SECRET=... -e TENANT_ID=default -e BASE_URL=http://localhost:8081 load-tests/k6/webhook-load.js
 # or docker
 docker run --rm -i -v "$PWD/load-tests:/load-tests" -w / grafana/k6 run \
-  -e WEBHOOK_SECRET=... -e TENANT_ID=tenant-load -e BASE_URL=http://host.docker.internal:8081 /load-tests/k6/webhook-load.js
+  -e WEBHOOK_SECRET=... -e TENANT_ID=default -e BASE_URL=http://host.docker.internal:8081 /load-tests/k6/webhook-load.js
 ```
-Env: `BASE_URL` (default http://localhost:8081), `TENANT_ID` (default tenant-load), `WEBHOOK_SECRET` (required), `RATE` (1000), `DURATION` (5m), `RUN_ID` (default timestamp).
+Env: `BASE_URL` (default http://localhost:8081), `TENANT_ID` (default `default`), `WEBHOOK_SECRET` (required), `RATE` (1000), `DURATION` (5m), `RUN_ID` (default timestamp).
 Summary JSON is written to `load-tests/results/summary-<timestamp>.json` (path is relative to the k6 working directory).
+
+## One-shot wrapper
+`WEBHOOK_SECRET=... ./load-tests/run-acceptance.sh` from repo root (uses local k6, else the grafana/k6 image on compose network `NETWORK`, default `reconguard_default`; verify with `docker network ls`). Prints the duplicate-check command to run after consumer lag drains. Paste the numbers into the Results table below.
 
 ## Duplicate MATCHED check
 Wait for the engine consumer to drain (consumer lag 0), then:
 ```bash
-psql -h localhost -U <user> -d reconguard_db -v tenant=tenant-load -f load-tests/sql/duplicate_matched_check.sql
+psql -h localhost -U <user> -d reconguard_db -v tenant=default -f load-tests/sql/duplicate_matched_check.sql
 ```
 Returns one row `duplicate_matched`; expected 0.
 
