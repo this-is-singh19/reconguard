@@ -17,5 +17,6 @@ Tables only grew. There was no retention, no archive and no way to honour an era
 
 ## Consequences
 - Kafka messages inside topic retention and Redis keys (35 s to 24 h) still hold the reference; they expire on their own. Set topic retention to what the privacy policy promises.
-- Migrations V22 and V23 use Postgres-only features (JSONB, `regclass`, partitions, pgvector index on a partitioned table). They were written without a Postgres run and must be verified on a copy of production data before release; V23 copies the table, so allow time proportional to its size.
+- Migrations V22 and V23 use Postgres-only features (JSONB, `regclass`, partitions, pgvector index on a partitioned table). They are now exercised on real Postgres (pgvector/pg16) by `DataLifecyclePostgresIT` (full Flyway chain, partition maintenance idempotency, retention archive-then-delete, erasure). Still verify on a copy of production data before release; V23 copies the table, so allow time proportional to its size.
+- `transactions` partitioning is a deliberate non-goal for now (see Decision); revisit with a composite-key redesign if volume demands it.
 - Retention deletes cascade to `pending_legs` and `resolution_suggestions` through the existing foreign keys; UNRESOLVED legs are never selected.
