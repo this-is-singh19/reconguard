@@ -100,6 +100,7 @@ class DiagnosticFlowIntegrationTest {
         registry.add("spring.kafka.producer.value-serializer",
                 () -> "org.springframework.kafka.support.serializer.JsonSerializer");
         // The schema is owned by the engine's Flyway migrations (this module's working dir is the module root)
+        registry.add("reconguard.ai.auto-resolve-dry-run", () -> "false"); // G4.4: dry-run is the production default
         registry.add("spring.flyway.enabled", () -> "true");
         registry.add("spring.flyway.locations",
                 () -> "filesystem:../reconciliation-engine/src/main/resources/db/migration");
@@ -125,7 +126,7 @@ class DiagnosticFlowIntegrationTest {
             vec.append(",0");
         }
         vec.append("]");
-        jdbc.update("UPDATE known_issues SET embedding = CAST(? AS vector) WHERE issue_id = ?", vec.toString(), pinnedIssueId);
+        jdbc.update("UPDATE known_issues SET embedding = CAST(? AS vector), recommended_action = 'TRIGGER_GATEWAY_RETRY: test' WHERE issue_id = ?", vec.toString(), pinnedIssueId);
     }
 
     /** Engine writes the FAILED transaction row before publishing; resolution_suggestions has an FK to it. */

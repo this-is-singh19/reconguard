@@ -27,7 +27,7 @@ class ResolutionSuggestionBuilderTest {
         when(m.getSimilarity()).thenReturn(sim);
         when(m.getIssueId()).thenReturn("ISSUE-1");
         when(m.getPatternName()).thenReturn("p");
-        when(m.getRecommendedAction()).thenReturn("do it");
+        when(m.getRecommendedAction()).thenReturn("TRIGGER_GATEWAY_RETRY: do it");
         return m;
     }
 
