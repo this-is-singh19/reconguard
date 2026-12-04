@@ -87,6 +87,9 @@ management:
 reconguard:
   ai:
     provider: ollama
+    rag:
+      # G4.8: when true also set spring.ai.model.chat=ollama and spring.ai.ollama.chat.options.model.
+      enabled: false
     embedding:
       # Must equal the vector(N) width of known_issues.embedding (V4). nomic-embed-text = 768.
       dimension: 768

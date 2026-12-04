@@ -48,6 +48,10 @@ public class ResolutionSuggestion {
     @Column(name = "classifier", nullable = false, length = 16)
     private String classifier = "VECTOR";
 
+    /** G4.8: advisory RAG explanation JSON; never used to decide status or auto_applied. */
+    @Column(name = "ai_explanation", columnDefinition = "TEXT")
+    private String aiExplanation;
+
     @Column(name = "failure_id")
     private java.util.UUID failureId;
 
