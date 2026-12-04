@@ -57,16 +57,19 @@
         {
           "datasource": { "type": "prometheus", "uid": "prometheus" },
           "expr": "histogram_quantile(0.50, sum(rate(reconguard_ai_vector_search_latency_seconds_bucket[5m])) by (le)) * 1000",
+          "exemplar": true,
           "legendFormat": "p50 (ms)"
         },
         {
           "datasource": { "type": "prometheus", "uid": "prometheus" },
           "expr": "histogram_quantile(0.95, sum(rate(reconguard_ai_vector_search_latency_seconds_bucket[5m])) by (le)) * 1000",
+          "exemplar": true,
           "legendFormat": "p95 (ms)"
         },
         {
           "datasource": { "type": "prometheus", "uid": "prometheus" },
           "expr": "histogram_quantile(0.99, sum(rate(reconguard_ai_vector_search_latency_seconds_bucket[5m])) by (le)) * 1000",
+          "exemplar": true,
           "legendFormat": "p99 (ms)"
         }
       ],
@@ -86,11 +89,13 @@
         {
           "datasource": { "type": "prometheus", "uid": "prometheus" },
           "expr": "histogram_quantile(0.95, sum(rate(reconguard_ai_embedding_generation_latency_seconds_bucket[5m])) by (le, model)) * 1000",
+          "exemplar": true,
           "legendFormat": "p95 {{model}} (ms)"
         },
         {
           "datasource": { "type": "prometheus", "uid": "prometheus" },
           "expr": "histogram_quantile(0.99, sum(rate(reconguard_ai_embedding_generation_latency_seconds_bucket[5m])) by (le, model)) * 1000",
+          "exemplar": true,
           "legendFormat": "p99 {{model}} (ms)"
         }
       ],

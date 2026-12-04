@@ -79,6 +79,7 @@ management:
       percentiles-histogram:
         reconguard.ai.vector.search.latency: true
         reconguard.ai.embedding.generation.latency: true
+        http.server.requests: true
       slo:
         reconguard.ai.vector.search.latency: 50ms, 100ms, 250ms, 500ms
         reconguard.ai.embedding.generation.latency: 100ms, 500ms, 1s, 2s
