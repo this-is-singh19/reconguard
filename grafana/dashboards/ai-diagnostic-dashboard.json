@@ -105,6 +105,28 @@
           "unit": "ms"
         }
       }
+    },
+    {
+      "id": 5,
+      "title": "Vector search latency buckets (exemplars)",
+      "type": "timeseries",
+      "gridPos": { "h": 8, "w": 12, "x": 0, "y": 16 },
+      "targets": [
+        {
+          "datasource": { "type": "prometheus", "uid": "prometheus" },
+          "expr": "sum(rate(reconguard_ai_vector_search_latency_seconds_bucket[5m])) by (le)",
+          "exemplar": true,
+          "legendFormat": "le={{le}}",
+          "refId": "A"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "custom": { "drawStyle": "line" },
+          "unit": "short"
+        },
+        "overrides": []
+      }
     }
   ]
 }
