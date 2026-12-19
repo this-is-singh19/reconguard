@@ -239,7 +239,9 @@ class CrossServiceE2ETest {
     }
 
     private static Connection jdbc() throws Exception {
-        return DriverManager.getConnection(POSTGRES.getJdbcUrl(), POSTGRES.getUsername(), POSTGRES.getPassword());
+        // sslmode=disable: the SSL negotiation read times out through Docker Desktop port forwarding on Windows
+        String url = POSTGRES.getJdbcUrl() + (POSTGRES.getJdbcUrl().contains("?") ? "&" : "?") + "sslmode=disable";
+        return DriverManager.getConnection(url, POSTGRES.getUsername(), POSTGRES.getPassword());
     }
 
     private static String text(String sql, Object... args) throws Exception {
