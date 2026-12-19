@@ -677,6 +677,28 @@
         },
         "overrides": []
       }
+    },
+    {
+      "id": 20,
+      "title": "HTTP latency buckets (exemplars)",
+      "type": "timeseries",
+      "gridPos": { "h": 8, "w": 12, "x": 0, "y": 80 },
+      "targets": [
+        {
+          "datasource": { "type": "prometheus", "uid": "prometheus" },
+          "expr": "sum(rate(http_server_requests_seconds_bucket[5m])) by (le)",
+          "exemplar": true,
+          "legendFormat": "le={{le}}",
+          "refId": "A"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "custom": { "drawStyle": "line" },
+          "unit": "short"
+        },
+        "overrides": []
+      }
     }
   ]
 }
