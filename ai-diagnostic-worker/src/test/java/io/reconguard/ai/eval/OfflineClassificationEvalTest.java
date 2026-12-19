@@ -47,8 +47,10 @@ import static org.assertj.core.api.Assertions.assertThat;
 class OfflineClassificationEvalTest {
 
     private static final boolean REAL = Boolean.getBoolean("reconguard.eval.real");
-    private static final double MIN_TOP1 = prop("reconguard.eval.min-top1", REAL ? 0.70 : 0.75);
-    private static final double MIN_TOP3 = prop("reconguard.eval.min-top3", REAL ? 0.85 : 0.90);
+    // Lexical floors were 0.75/0.90 against the 38-case set (scored 1.000). With the 86-case set (76 labelled, incl.
+    // near-miss, abbreviation and out-of-scope noise) lexical scores 0.934 top-1 / 0.974 top-3, so the gate is 0.90/0.95.
+    private static final double MIN_TOP1 = prop("reconguard.eval.min-top1", REAL ? 0.70 : 0.90);
+    private static final double MIN_TOP3 = prop("reconguard.eval.min-top3", REAL ? 0.85 : 0.95);
     private static final double MIN_TIER_PRECISION = prop("reconguard.eval.min-tier-precision", 0.80);
 
     private record Issue(String id, String name, String description) {

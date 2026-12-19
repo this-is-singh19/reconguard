@@ -37,3 +37,51 @@ ISSUE-045	pos		Offline point-of-sale terminal uploaded transactions 24 hours lat
 ISSUE-047	stripe		Credit card surcharge exceeded the maximum legal jurisdiction cap percentage
 NONE			Quarterly office plant watering schedule was rescheduled by facilities
 NONE			Unrelated lunch menu update for the cafeteria next week
+ISSUE-017	stripe		Recurring invoice fired one day early because the billing cycle moved with a timezone offset on the 1st
+ISSUE-040	acquirer		Acquirer moved the end of day batch cut-off one hour earlier so settlement files now land before cutoff
+ISSUE-031			Payer sent a bigger amount than the invoice total so the surplus sits unallocated on the account
+ISSUE-032			Payer short by a few cents beyond accepted tolerance so the invoice remains open
+ISSUE-008	visa		Card scheme levied a fee that does not match the rate we estimated from the rate card
+ISSUE-030	visa	FALLBACK_KEYED	Chip read failed and terminal fell back to manual keyed entry with a surcharge added
+ISSUE-011	adyen	WEBHOOK_RETRY	Same notification arrived several times after a network glitch downstream
+ISSUE-028	bank		Yesterday's settlement report was loaded again by the scheduled job so every row duplicated
+ISSUE-010	stripe	SEPA_DELAY	SEPA payout held back because of a bank holiday in one region
+ISSUE-045	pos		Store terminal batch arrived a full day behind the transactions it contained
+ISSUE-005	plaid		Customer never entered the two small deposit amounts before the two day limit
+ISSUE-043	paypal		Recipient never accepted the PayPal payout and funds remain unclaimed after a month
+ISSUE-041	sepa	MANDATE_REVOKED	Debtor bank cancelled the standing debit authority at customer request
+ISSUE-049	stripe		Issuer asked for proof of purchase before any dispute was filed, no chargeback exists yet
+ISSUE-019	visa		Issuer opened pre-arbitration so funds are frozen in reserve until the case resolves
+ISSUE-027	stripe		We won the dispute and the processor returned the chargeback money to us
+ISSUE-018	stripe		Refund went out before the original capture had been settled by the acquirer
+ISSUE-001	stripe	FX	Converted amount off by the rate difference, quote time and booking time differ between gateway and ledger
+ISSUE-012	mastercard		Cross border surcharge from the issuing bank was added onto the gross settlement value
+ISSUE-025	adyen		Yen payment amount scaled as if it had two decimals, off by a factor of one hundred
+ISSUE-016	swift	MT103_F70	Order reference cut short in field 70 by a correspondent bank
+ISSUE-024	bank	CAMT053	Camt 053 balance element badly formed so the parser rejected the closing balance notification
+ISSUE-038	bank		Receiving bank bounced the wire because account name spelling differs by an accented letter
+ISSUE-029	bank	IBAN_PREFIX	Routing payload carried a country code that is not valid for the IBAN
+ISSUE-046	visa		Card number reissued by the bank and the network pushed a new PAN plus token reference
+ISSUE-035	apple		Apple Pay token timed out between device approval and our capture call
+ISSUE-036	google		Google Pay merchant identifier in payload is not the one registered with the acquirer
+ISSUE-044	swift		Intermediary bank took SHA charges out of principal so beneficiary received less
+ISSUE-023	coinbase		Crypto transfer net amount reduced by the miner fee, gas charged from the principal
+ISSUE-047	stripe		Surcharge percentage on credit card went above the legal cap for the jurisdiction
+ISSUE-048			Ninety day rolling reserve still withheld after its scheduled release date
+ISSUE-034			Payout suspended because the merchant reserve balance is negative
+ISSUE-042		VIRTUAL_CARD_LIMIT	Single use virtual card rejected a second authorisation after the max amount was used
+ISSUE-050	gateway	TENANT_ROUTE	Settlement webhook posted to the master account instead of the sub tenant
+ISSUE-037	internal	RECON_TIMEOUT	Matching job hit its time limit while working through a large backlog
+ISSUE-022	acquirer	NET_OUTAGE	Acquirer link was down so the daily batch file was never produced
+ISSUE-033	escrow		Escrow partner held milestone funds beyond the agreed release date
+ISSUE-039	stripe	SOFT_DECLINE	Card soft declined after too many attempts inside a short velocity window
+ISSUE-013	klarna		Half of the split plan was captured and the second instalment leg never completed
+ISSUE-014	worldpay	MCC	Authorisation carried a secondary merchant code producing higher interchange
+NONE			Kubernetes node pool autoscaler added two nodes during the nightly build window
+NONE			Employee benefits enrollment form deadline was extended to Friday
+NONE			Marketing newsletter open rate dropped after the subject line change
+NONE			Quarterly board deck slides were reordered for the finance review meeting
+NONE			Office Wi-Fi access point firmware was updated on floor three
+NONE			Expense report for the offsite was resubmitted twice in the travel tool
+NONE			Support ticket about password reset emails delayed by the mailbox provider
+NONE			Lunch bill split between two colleagues was paid on the company card
