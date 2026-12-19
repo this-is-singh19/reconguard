@@ -4,7 +4,7 @@ import { Observable } from 'rxjs';
 import { environment } from './environment';
 import {
   AnomalyPage, ApproveRequest, FailurePatternProposal, PageResponse, ReconciliationQuery,
-  ReconciliationView, SuggestionFeedbackRequest, SummaryResponse,
+  ReconciliationView, SuggestionFeedbackRequest, SuggestionQuery, SuggestionRow, SummaryResponse,
 } from './models';
 
 @Injectable({ providedIn: 'root' })
@@ -47,6 +47,13 @@ export class ManagementApiService {
 
   rejectFailurePattern(id: number): Observable<FailurePatternProposal> {
     return this.http.post<FailurePatternProposal>(`${this.base}/failure-patterns/${id}/reject`, {});
+  }
+
+  listSuggestions(q: SuggestionQuery = {}): Observable<SuggestionRow[]> {
+    let params = new HttpParams();
+    if (q.status) params = params.set('status', q.status);
+    if (q.size !== undefined) params = params.set('size', q.size);
+    return this.http.get<SuggestionRow[]>(`${this.base}/suggestions`, { params });
   }
 
   submitSuggestionFeedback(suggestionId: string, body: SuggestionFeedbackRequest): Observable<void> {

@@ -5,7 +5,8 @@
   "scripts": {
     "start": "ng serve --port 4200",
     "build": "ng build",
-    "gen:api": "openapi-typescript http://localhost:8080/v3/api-docs -o src/app/api/schema.d.ts"
+    "gen:api": "openapi-typescript http://localhost:8080/v3/api-docs -o src/app/api/schema.d.ts",
+    "test": "jest"
   },
   "dependencies": {
     "@angular/common": "^19.2.0",
@@ -22,6 +23,11 @@
     "@angular/build": "^19.2.0",
     "@angular/cli": "^19.2.0",
     "@angular/compiler-cli": "^19.2.0",
+    "@angular/platform-browser-dynamic": "^19.2.25",
+    "@types/jest": "^29.5.14",
+    "jest": "^29.7.0",
+    "jest-environment-jsdom": "^29.7.0",
+    "jest-preset-angular": "^14.6.2",
     "openapi-typescript": "^7.4.0",
     "typescript": "~5.7.2"
   }

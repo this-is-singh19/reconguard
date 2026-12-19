@@ -87,6 +87,17 @@ class SuggestionFeedbackWebTest {
     }
 
     @Test
+    void suggestionListIsTenantScopedAndReadableByViewers() throws Exception {
+        when(service.list("t1", "NEEDS_REVIEW", 20)).thenReturn(List.of(new SuggestionFeedbackService.SuggestionRow(
+                "sug-9", "tx-9", "NEEDS_REVIEW", 0.62, null, "why", "do it", false, "REJECTED", null)));
+        mvc.perform(get("/api/v1/suggestions?status=NEEDS_REVIEW&size=20").with(as("t1", "RECON_VIEWER")))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].suggestionId").value("sug-9"))
+                .andExpect(jsonPath("$[0].verdict").value("REJECTED"));
+        verify(service).list("t1", "NEEDS_REVIEW", 20);
+    }
+
+    @Test
     void unknownSuggestionIs404AndBadVerdictIs400() throws Exception {
         doThrow(new NotFoundException("nope")).when(service).submit(any(), eq("missing"), any(), any(), any(), any());
         mvc.perform(post("/api/v1/suggestions/missing/feedback").with(as("t1", "RECON_ADMIN"))

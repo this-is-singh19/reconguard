@@ -25,6 +25,12 @@ public class SuggestionFeedbackService {
     public record Stats(List<TierStats> tiers, Double autoResolvedPrecision) {
     }
 
+    /** G5.10b: suggestion row for the dashboard list; verdict is the caller's current feedback, if any. */
+    public record SuggestionRow(String suggestionId, String transactionId, String status, double confidenceScore,
+                                String matchedIssueId, String reasoning, String suggestedAction, boolean autoApplied,
+                                String verdict, Instant createdAt) {
+    }
+
     public record Proposal(String tier, double currentThreshold, double proposedThreshold, double observedPrecision,
                            int sampleSize, Instant createdAt) {
     }
@@ -69,6 +75,30 @@ public class SuggestionFeedbackService {
                     corrected_issue_id = EXCLUDED.corrected_issue_id, comment = EXCLUDED.comment,
                     actor = EXCLUDED.actor, created_at = CURRENT_TIMESTAMP
                 """, tenantId, suggestionId, v, corrected ? correctedIssueId : null, comment, actor);
+    }
+
+    /** Newest suggestions of the tenant, optionally filtered by status (AUTO_RESOLVED / AUTO_CLASSIFIED / NEEDS_REVIEW). */
+    public List<SuggestionRow> list(String tenantId, String status, int size) {
+        String st = status == null || status.isBlank() ? null : status.trim().toUpperCase(java.util.Locale.ROOT);
+        int limit = Math.max(1, Math.min(size, 200));
+        String sql = """
+                SELECT s.suggestion_id, s.transaction_id, s.status, s.confidence_score, s.matched_issue_id,
+                       s.reasoning, s.suggested_action, s.auto_applied, f.verdict, s.created_at
+                FROM resolution_suggestions s
+                LEFT JOIN suggestion_feedback f ON f.tenant_id = s.tenant_id AND f.suggestion_id = s.suggestion_id
+                WHERE s.tenant_id = ?""" + (st == null ? "" : " AND s.status = ?") + """
+
+                ORDER BY s.created_at DESC NULLS LAST, s.suggestion_id
+                LIMIT ?
+                """;
+        Object[] args = st == null ? new Object[]{tenantId, limit} : new Object[]{tenantId, st, limit};
+        return jdbc.query(sql, (rs, i) -> {
+            Timestamp ts = rs.getTimestamp("created_at");
+            return new SuggestionRow(rs.getString("suggestion_id"), rs.getString("transaction_id"),
+                    rs.getString("status"), rs.getDouble("confidence_score"), rs.getString("matched_issue_id"),
+                    rs.getString("reasoning"), rs.getString("suggested_action"), rs.getBoolean("auto_applied"),
+                    rs.getString("verdict"), ts == null ? null : ts.toInstant());
+        }, args);
     }
 
     public Stats stats(String tenantId) {

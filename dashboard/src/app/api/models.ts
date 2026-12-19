@@ -77,3 +77,22 @@ export interface ReconciliationQuery {
   page?: number;
   size?: number;
 }
+
+// G5.10b: GET /api/v1/suggestions (SuggestionFeedbackController.list / SuggestionFeedbackService.SuggestionRow).
+export interface SuggestionRow {
+  suggestionId: string;
+  transactionId: string;
+  status: string;
+  confidenceScore: number;
+  matchedIssueId: string | null;
+  reasoning: string;
+  suggestedAction: string;
+  autoApplied: boolean;
+  verdict: string | null;
+  createdAt: string | null;
+}
+
+export interface SuggestionQuery {
+  status?: string;
+  size?: number;
+}

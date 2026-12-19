@@ -15,6 +15,7 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
@@ -59,6 +60,15 @@ public class SuggestionFeedbackController {
     @Operation(summary = "G4.4: undo an auto-applied suggestion (reopens the failure, audited); 409 if not auto-applied")
     public void undoAutoResolve(@PathVariable String suggestionId, @RequestBody(required = false) UndoRequest body) {
         undoService.undo(tenant.currentTenantId(), suggestionId, actor(), body == null ? null : body.reason());
+    }
+
+    @GetMapping
+    @PreAuthorize(Roles.CAN_READ)
+    @Operation(summary = "G5.10b: list the tenant's AI resolution suggestions (newest first, optional status filter)")
+    public List<SuggestionFeedbackService.SuggestionRow> list(
+            @RequestParam(required = false) String status,
+            @RequestParam(defaultValue = "50") int size) {
+        return service.list(tenant.currentTenantId(), status, size);
     }
 
     @GetMapping("/feedback/stats")
