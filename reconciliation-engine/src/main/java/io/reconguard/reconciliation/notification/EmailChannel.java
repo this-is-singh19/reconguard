@@ -17,6 +17,6 @@ public class EmailChannel implements NotificationChannel {
 
     @Override
     public void send(NotificationEvent e, NotificationConfig c) throws Exception {
-        transport.send(c.emailTo(), "[ReconGuard][" + e.severity() + "] " + e.title(), e.message());
+        transport.send(c.emailTo(), "[ReconGuard][" + e.kind() + "][" + e.severity() + "] " + e.title(), e.message());
     }
 }
