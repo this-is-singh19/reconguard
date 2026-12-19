@@ -16,6 +16,8 @@ dependencies {
     // G3.1: Kafka Streams windowed join, only active under the 'streams-join' profile
     implementation 'org.apache.kafka:kafka-streams'
     implementation 'org.springframework.boot:spring-boot-starter-actuator'
+    // G5.7: real SMTP transport (SmtpEmailTransport), only active when spring.mail.host is set
+    implementation 'org.springframework.boot:spring-boot-starter-mail'
 
     // Correct Data Persistence Stack (Spring Boot Starter managed)
     implementation 'org.springframework.boot:spring-boot-starter-data-jpa'
